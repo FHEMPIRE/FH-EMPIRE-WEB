@@ -243,6 +243,22 @@ h2 {
         <p class="subtitle" id="statusMessage">
             Your order is waiting for our team.
         </p>
+    <div style="margin-top:18px;text-align:center;">
+    <button
+        type="button"
+        id="enableCustomerPush"
+        style="background:linear-gradient(110deg,#a87b21,#f3d681,#b58b30);
+               color:#111;border:0;border-radius:10px;
+               padding:13px 20px;font-weight:800;
+               cursor:pointer;width:100%;">
+        🔔 Enable Order Notifications
+    </button>
+
+    <p id="customerPushMessage"
+       style="font-size:12px;color:#aaa;margin-top:10px;">
+        Get notified when your order is accepted or updated.
+    </p>
+</div>    
     </section>
 
     <section class="card">
@@ -606,6 +622,19 @@ document.addEventListener("DOMContentLoaded", function () {
     // FH EMPIRE - Get Order ID from URL
 const params = new URLSearchParams(window.location.search);
 const orderId = params.get("order_id");
+
+// FH EMPIRE - Restore order access after reopening browser
+if (orderId) {
+    const accessKey = "fh_order_access_" + orderId;
+
+    const savedAccessToken =
+        sessionStorage.getItem(accessKey) ||
+        localStorage.getItem(accessKey);
+
+    if (savedAccessToken) {
+        sessionStorage.setItem(accessKey, savedAccessToken);
+    }
+}
 
 const displayOrderId = document.getElementById("displayOrderId");
 // FH EMPIRE - Load Verified Order from Supabase
@@ -1177,7 +1206,10 @@ const data = await response.json();
 }
 
 async function loadCustomerReceiptStatus() {
-    const token = sessionStorage.getItem("fh_order_access_" + orderId);
+    const token = (
+    sessionStorage.getItem("fh_order_access_" + orderId) ||
+    localStorage.getItem("fh_order_access_" + orderId)
+);
     if (!orderId || !token) return;
 
     try {
@@ -1510,6 +1542,180 @@ frame.src = trackUrl.href;
         }
     });
 });
+// FH EMPIRE — Customer Notification Permission Prompt
+const customerPushOrderId = new URLSearchParams(window.location.search).get("order_id");
+const customerPushBtn = document.getElementById("enableCustomerPush");
+const customerPushMessage = document.getElementById("customerPushMessage");
+
+function showCustomerPushPrompt() {
+    const orderId = customerPushOrderId;
+    if (!customerPushBtn || !orderId) return;
+    if (!("Notification" in window) || !("serviceWorker" in navigator)) return;
+    if (Notification.permission !== "default") return;
+
+    // Don't repeatedly prompt for the same order
+    if (sessionStorage.getItem("fh_push_prompt_" + orderId)) return;
+
+    sessionStorage.setItem("fh_push_prompt_" + orderId, "shown");
+
+    const overlay = document.createElement("div");
+    overlay.id = "fhCustomerPushPrompt";
+
+    overlay.style.cssText = `
+        position:fixed;inset:0;z-index:99999;
+        background:rgba(0,0,0,.8);
+        display:flex;align-items:center;justify-content:center;
+        padding:20px;
+    `;
+
+    overlay.innerHTML = `
+        <div style="
+            width:100%;max-width:390px;
+            background:#151515;border:1px solid #d4af37;
+            border-radius:18px;padding:25px;
+            text-align:center;color:white;
+            box-shadow:0 15px 50px rgba(0,0,0,.6);
+        ">
+            <div style="font-size:42px;margin-bottom:12px;">🔔</div>
+            <h2 style="color:#f4c95d;margin:0 0 12px;">
+                Stay Updated!
+            </h2>
+            <p style="font-size:14px;line-height:1.7;color:#ddd;">
+                Get notified when your order is accepted
+                and payment account details are ready.
+            </p>
+            <button id="fhAllowCustomerPush" type="button"
+                style="width:100%;padding:13px;border:0;
+                border-radius:9px;background:#d4af37;
+                font-weight:bold;cursor:pointer;margin-top:15px;">
+                🔔 Enable Notifications
+            </button>
+            <button id="fhSkipCustomerPush" type="button"
+                style="width:100%;padding:12px;border:0;
+                background:transparent;color:#aaa;cursor:pointer;">
+                Not Now
+            </button>
+        </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    overlay.querySelector("#fhSkipCustomerPush").onclick = () => {
+        overlay.remove();
+    };
+
+    overlay.querySelector("#fhAllowCustomerPush").onclick = async () => {
+        overlay.remove();
+        customerPushBtn.click();
+    };
+}
+// FH EMPIRE — Customer Order Push Registration
+
+const CUSTOMER_VAPID_PUBLIC_KEY = "BJdm1LjY9h2kVkB4U1ybIispwPpWQPZ6xlM3E_hfymiijjYy2lXVA1Xm0EjTXPn7R5EevbQRGPm3qsx8GojglbE";
+
+function customerUrlBase64ToUint8Array(base64String) {
+    const padding = "=".repeat((4 - base64String.length % 4) % 4);
+    const base64 = (base64String + padding)
+        .replace(/-/g, "+")
+        .replace(/_/g, "/");
+
+    const rawData = atob(base64);
+
+    return Uint8Array.from(
+        [...rawData].map(char => char.charCodeAt(0))
+    );
+}
+
+if (customerPushBtn) {
+    customerPushBtn.addEventListener("click", async () => {
+        customerPushBtn.disabled = true;
+
+        try {
+            if (!("Notification" in window) ||
+                !("serviceWorker" in navigator) ||
+                !("PushManager" in window)) {
+                throw new Error("Push notifications are not supported.");
+            }
+
+           const token =
+    sessionStorage.getItem("fh_order_access_" + customerPushOrderId) ||
+    localStorage.getItem("fh_order_access_" + customerPushOrderId);
+
+            if (!customerPushOrderId || !token) {
+                throw new Error("Order access unavailable.");
+            }
+
+            const permission = await Notification.requestPermission();
+
+            if (permission !== "granted") {
+                throw new Error("Notification permission not granted.");
+            }
+
+            const registration =
+                await navigator.serviceWorker.register("sw.js");
+
+            await navigator.serviceWorker.ready;
+
+            let subscription =
+                await registration.pushManager.getSubscription();
+
+            if (!subscription) {
+                subscription = await registration.pushManager.subscribe({
+                    userVisibleOnly: true,
+                    applicationServerKey:
+                        customerUrlBase64ToUint8Array(
+                            CUSTOMER_VAPID_PUBLIC_KEY
+                        )
+                });
+            }
+
+            const data = subscription.toJSON();
+
+            const response = await fetch(
+                "https://vmllowldjzwmzsvxccui.supabase.co/rest/v1/rpc/register_customer_order_push",
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "apikey": "sb_publishable_4_cDtsB6pZJHW-2dQW8NHQ_LQhpCn1Q"
+                    },
+                    body: JSON.stringify({
+                      p_order_id: customerPushOrderId,
+                        p_access_token: token,
+                        p_endpoint: data.endpoint,
+                        p_p256dh: data.keys.p256dh,
+                        p_auth: data.keys.auth
+                    })
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error(await response.text());
+            }
+
+            customerPushMessage.style.color = "#22c55e";
+            customerPushMessage.textContent =
+                "✅ Order notifications enabled successfully!";
+
+            customerPushBtn.textContent = "🔔 Notifications Enabled";
+
+        } catch (error) {
+            console.error("Customer push error:", error);
+
+            customerPushMessage.style.color = "#ef4444";
+            customerPushMessage.textContent =
+                error.message || "Unable to enable notifications.";
+
+            customerPushBtn.disabled = false;
+        }
+    });
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", showCustomerPushPrompt);
+} else {
+    showCustomerPushPrompt();
+}
 </script>
 
 </body>

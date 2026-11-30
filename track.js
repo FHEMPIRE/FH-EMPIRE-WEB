@@ -72,6 +72,36 @@ trackBtn.addEventListener("click", async function () {
         }
 
         const order = data[0];
+        // FH EMPIRE — Resume existing order
+const savedToken =
+    sessionStorage.getItem("fh_order_access_" + order.order_id) ||
+    localStorage.getItem("fh_order_access_" + order.order_id);
+
+if (
+    savedToken &&
+    ["pending", "accepted"].includes(
+        String(order.status || "").toLowerCase()
+    )
+) {
+    sessionStorage.setItem(
+        "fh_order_access_" + order.order_id,
+        savedToken
+    );
+
+    window.location.href =
+        "order-processing.html?order_id=" +
+        encodeURIComponent(order.order_id);
+
+    return;
+}
+        // FH EMPIRE — Remember verified tracking details
+sessionStorage.setItem(
+    "fh_tracking_" + order.order_id,
+    JSON.stringify({
+        order_id: order.order_id,
+        whatsapp: whatsapp
+    })
+);
 
 const paymentStatus = String(order.payment_status || "").toLowerCase();
 

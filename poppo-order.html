@@ -661,6 +661,10 @@ sessionStorage.setItem(
     "fh_order_access_" + finalOrderId,
     orderAccessToken
 );
+localStorage.setItem(
+    "fh_order_access_" + finalOrderId,
+    orderAccessToken
+);
 // FH EMPIRE - Save Order Summary for Processing Page
 sessionStorage.setItem("fh_pending_order", JSON.stringify({
     orderId: finalOrderId,
