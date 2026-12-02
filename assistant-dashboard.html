@@ -1468,8 +1468,39 @@ const SESSION_ENDPOINT =
 const $ = id => document.getElementById(id);
 
 let checkingSession = false;
+async function getAssistantAccessToken() {
+  const token = localStorage.getItem(
+    "fh_assistant_access_token"
+  );
 
+  if (!token) return null;
+
+  try {
+    const payload = token.split(".")[1];
+
+    const base64 = payload
+      .replace(/-/g, "+")
+      .replace(/_/g, "/");
+
+    const decoded = JSON.parse(atob(base64));
+
+    if (decoded.exp * 1000 > Date.now()) {
+      return token;
+    }
+
+  } catch (error) {
+    console.warn("Invalid assistant token.");
+  }
+
+  clearSession();
+  redirectToLogin();
+
+  return null;
+}
 function clearSession() {
+  localStorage.removeItem("fh_assistant_access_token");
+  localStorage.removeItem("fh_assistant_refresh_token");
+
   sessionStorage.removeItem("fh_assistant_access_token");
   sessionStorage.removeItem("fh_assistant_refresh_token");
 }
@@ -1508,9 +1539,7 @@ async function enableAssistantNotifications() {
   btn.textContent = "Enabling notifications...";
 
   try {
-    const token = sessionStorage.getItem(
-      "fh_assistant_access_token"
-    );
+    const token = await getAssistantAccessToken();
 
     if (!token) {
       throw new Error("Please login again.");
@@ -1641,39 +1670,50 @@ async function verifySession() {
 
   checkingSession = true;
 
-  const token = sessionStorage.getItem(
-    "fh_assistant_access_token"
-  );
-
-  if (!token) {
-    redirectToLogin();
-    return;
-  }
-
   try {
+    const token = await getAssistantAccessToken();
+
+    if (!token) {
+      clearSession();
+      redirectToLogin();
+      return;
+    }
+
     const response = await fetch(SESSION_ENDPOINT, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "apikey": SUPABASE_KEY,
-        "Authorization": `Bearer ${token}`
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${token}`
       },
       body: JSON.stringify({
         action: "verify"
       })
     });
 
+    if (response.status === 401 ||
+        response.status === 403) {
+      clearSession();
+      showError("Assistant access denied. Please login again.");
+      setTimeout(redirectToLogin, 1500);
+      return;
+    }
+
+    if (!response.ok) {
+      throw new Error("Session verification unavailable.");
+    }
+
     const result = await response.json();
 
     if (
-      !response.ok ||
       result.success !== true ||
       !result.assistant ||
       result.assistant.is_active !== true
     ) {
-      throw new Error(
-        result.error || "Assistant session invalid"
-      );
+      clearSession();
+      showError("Assistant access denied.");
+      setTimeout(redirectToLogin, 1500);
+      return;
     }
 
     const assistant = result.assistant;
@@ -1699,46 +1739,53 @@ async function verifySession() {
     $("loading").style.display = "none";
     $("notice").style.display = "none";
     $("dashboardContent").style.display = "block";
-   
-   
+
     await loadAssistantOrders();
 
   } catch (error) {
-    clearSession();
+    console.error("Session verification error:", error);
+
+    $("sessionStatus").textContent = "Reconnecting";
+
     showError(
-      "Your assistant session is invalid or expired. Please login again."
+      "Unable to verify session. Reconnecting automatically..."
     );
 
-    setTimeout(redirectToLogin, 1500);
+    setTimeout(() => {
+      if (!document.hidden) {
+        verifySession();
+      }
+    }, 10000);
 
   } finally {
     checkingSession = false;
   }
 }
-
 // ==========================================
 // LOGOUT
 // ==========================================
-
 $("logoutBtn").addEventListener("click", async () => {
-  const token = sessionStorage.getItem(
-    "fh_assistant_access_token"
-  );
-
   $("logoutBtn").disabled = true;
 
   try {
+    const token = await getAssistantAccessToken();
+
     if (token) {
-      await fetch(`${SUPABASE_URL}/auth/v1/logout`, {
-        method: "POST",
-        headers: {
-          "apikey": SUPABASE_KEY,
-          "Authorization": `Bearer ${token}`
+      await fetch(
+        `${SUPABASE_URL}/auth/v1/logout?scope=local`,
+        {
+          method: "POST",
+          headers: {
+            apikey: SUPABASE_KEY,
+            Authorization: `Bearer ${token}`
+          }
         }
-      });
+      );
     }
+
   } catch (error) {
-    console.warn("Remote logout unavailable.");
+    console.warn("Remote logout unavailable.", error);
+
   } finally {
     clearSession();
     redirectToLogin();
@@ -2273,9 +2320,7 @@ function renderAssistantOrders(containerId, orders, isMine) {
 async function loadAssistantOrders() {
   if (assistantOrdersLoading) return;
 
-  const token = sessionStorage.getItem(
-    "fh_assistant_access_token"
-  );
+  const token = await getAssistantAccessToken();
 
   if (!token || $("dashboardContent").style.display !== "block") {
     return;
@@ -2405,9 +2450,7 @@ async function openAcceptModal(order) {
   $("confirmAcceptOrder").disabled = true;
 
   try {
-    const token = sessionStorage.getItem(
-      "fh_assistant_access_token"
-    );
+    const token = await getAssistantAccessToken();
 
     const response = await fetch(ASSISTANT_ORDERS_ENDPOINT, {
       method: "POST",
@@ -2489,9 +2532,7 @@ $("confirmAcceptOrder").addEventListener(
     $("acceptOrderMessage").textContent = "";
 
     try {
-      const token = sessionStorage.getItem(
-        "fh_assistant_access_token"
-      );
+      const token = await getAssistantAccessToken();
 
       const response = await fetch(ASSISTANT_ORDERS_ENDPOINT, {
         method: "POST",
@@ -2551,9 +2592,7 @@ let inventoryLoading = false;
 async function loadMyInventory() {
   if (inventoryLoading) return;
 
-  const token = sessionStorage.getItem(
-    "fh_assistant_access_token"
-  );
+  const token = await getAssistantAccessToken();
 
   if (!token ||
       $("dashboardContent").style.display !== "block") {
@@ -2658,9 +2697,7 @@ let financeLoading = false;
 async function loadMyFinancialSummary() {
   if (financeLoading) return;
 
-  const token = sessionStorage.getItem(
-    "fh_assistant_access_token"
-  );
+  const token = await getAssistantAccessToken();
 
   if (!token ||
       $("dashboardContent").style.display !== "block") {
@@ -2744,9 +2781,7 @@ async function loadMyCommissionInvoices() {
   if (myInvoicesLoading) return;
 
   const tbody = $("myCommissionInvoicesBody");
-  const token = sessionStorage.getItem(
-    "fh_assistant_access_token"
-  );
+  const token = await getAssistantAccessToken();
 
   if (!tbody || !token ||
       $("dashboardContent").style.display !== "block") {
@@ -3002,9 +3037,7 @@ $("assistantTransferForm").addEventListener(
 
     if (!confirmed) return;
 
-    const token = sessionStorage.getItem(
-      "fh_assistant_access_token"
-    );
+    const token = await getAssistantAccessToken();
 
     if (!token) {
       message.textContent = "Session expired. Please login again.";
@@ -3091,9 +3124,7 @@ let selectedPaymentOrder = null;
 let verifyingPayment = false;
 
 async function assistantOrdersRequest(payload) {
-  const token = sessionStorage.getItem(
-    "fh_assistant_access_token"
-  );
+  const token = await getAssistantAccessToken();
 
   if (!token) {
     throw new Error("Please login again");
@@ -3560,9 +3591,7 @@ async function loadAssistantHistory(page = 1) {
   const status = document.getElementById("historyStatus").value;
 
   try {
-    const token = sessionStorage.getItem(
-      "fh_assistant_access_token"
-    );
+    const token = await getAssistantAccessToken();
 
     if (!token) {
       throw new Error("Assistant login required");
@@ -4027,9 +4056,7 @@ document.getElementById("historyStatus")
       if (!pendingManualSaleRequestId) {
     pendingManualSaleRequestId = crypto.randomUUID();
 }
-      const token = sessionStorage.getItem(
-        "fh_assistant_access_token"
-      );
+      const token = await getAssistantAccessToken();
 
       if (!token) {
         throw new Error("Please login again.");
