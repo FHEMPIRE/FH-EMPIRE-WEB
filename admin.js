@@ -1264,15 +1264,17 @@ logoutBtn.addEventListener("click", function () {
     localStorage.removeItem("fh_admin_refresh_token");
 
     window.location.href = "login.html";
-});
-/* =========================================
+});/* =========================================
    ENABLE NOTIFICATIONS
 ========================================= */
 
-
 const VAPID_PUBLIC_KEY = "BJdm1LjY9h2kVkB4U1ybIispwPpWQPZ6xlM3E_hfymiijjYy2lXVA1Xm0EjTXPn7R5EevbQRGPm3qsx8GojglbE";
+
 function urlBase64ToUint8Array(base64String) {
-    const padding = "=".repeat((4 - base64String.length % 4) % 4);
+    const padding = "=".repeat(
+        (4 - base64String.length % 4) % 4
+    );
+
     const base64 = (base64String + padding)
         .replace(/-/g, "+")
         .replace(/_/g, "/");
@@ -1288,81 +1290,156 @@ const enableNotificationsBtn =
     document.getElementById("enableNotificationsBtn");
 
 if (enableNotificationsBtn) {
-    enableNotificationsBtn.addEventListener("click", async () => {
-        try {
-            const permission = await Notification.requestPermission();
 
-            if (permission !== "granted") {
-                alert("Please allow notifications.");
-                return;
-            }
+    enableNotificationsBtn.addEventListener(
+        "click",
+        async () => {
 
-            const registration = await navigator.serviceWorker.register("sw.js");
-            await navigator.serviceWorker.ready;
-
-            let subscription = await registration.pushManager.getSubscription();
-
-            if (!subscription) {
-                subscription = await registration.pushManager.subscribe({
-                    userVisibleOnly: true,
-                    applicationServerKey:
-                        urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
-                });
-            }
-
-            const data = subscription.toJSON();
-const userResponse = await fetch(
-    `${SUPABASE_URL}/auth/v1/user`,
-    {
-        headers: {
-            "apikey": SUPABASE_KEY,
-            "Authorization": `Bearer ${accessToken}`
-        }
-    }
-);
-
-if (!userResponse.ok) {
-    throw new Error("Admin session expired. Please login again.");
-}
-
-const authUser = await userResponse.json();
-
-if (!authUser.id) {
-    throw new Error("Authenticated user ID not found.");
-}
-            const response = await fetch(
-                `${SUPABASE_URL}/rest/v1/push_subscriptions`,
-                {
-                    method: "POST",
-                    headers: {
-                        "apikey": SUPABASE_KEY,
-                        "Authorization": `Bearer ${accessToken}`,
-                        "Content-Type": "application/json",
-                        "Prefer": "return=minimal"
-                    },
-                  body: JSON.stringify({
-    user_id: authUser.id,
-    endpoint: data.endpoint,
-    p256dh: data.keys.p256dh,
-    auth: data.keys.auth
-})
-                }
-            );
-
-            if (!response.ok) {
-                throw new Error(await response.text());
-            }
-
-            enableNotificationsBtn.textContent = "🔔 Notifications Enabled";
             enableNotificationsBtn.disabled = true;
+            enableNotificationsBtn.textContent =
+                "Enabling notifications...";
 
-            alert("Push notifications enabled successfully ✅");
+            try {
 
-        } catch (error) {
-            console.error("Push notification error:", error);
-            alert("Error! F12 Console check karo.");
+                if (!accessToken) {
+                    throw new Error(
+                        "Admin session expired. Please login again."
+                    );
+                }
+
+                if (
+                    !("serviceWorker" in navigator) ||
+                    !("PushManager" in window) ||
+                    !("Notification" in window)
+                ) {
+                    throw new Error(
+                        "Push notifications are not supported."
+                    );
+                }
+
+                const permission =
+                    await Notification.requestPermission();
+
+                if (permission !== "granted") {
+                    throw new Error(
+                        "Please allow notifications."
+                    );
+                }
+
+                const userResponse = await fetch(
+                    `${SUPABASE_URL}/auth/v1/user`,
+                    {
+                        headers: {
+                            apikey: SUPABASE_KEY,
+                            Authorization: `Bearer ${accessToken}`
+                        }
+                    }
+                );
+
+                if (!userResponse.ok) {
+                    throw new Error(
+                        "Admin session expired. Please login again."
+                    );
+                }
+
+                const authUser = await userResponse.json();
+
+                if (!authUser.id) {
+                    throw new Error(
+                        "Authenticated user ID not found."
+                    );
+                }
+
+                await navigator.serviceWorker.register("sw.js");
+
+                const registration =
+                    await navigator.serviceWorker.ready;
+
+                let subscription =
+                    await registration.pushManager.getSubscription();
+
+                if (!subscription) {
+
+                    subscription =
+                        await registration.pushManager.subscribe({
+                            userVisibleOnly: true,
+                            applicationServerKey:
+                                urlBase64ToUint8Array(
+                                    VAPID_PUBLIC_KEY
+                                )
+                        });
+                }
+
+                const data = subscription.toJSON();
+
+                if (
+                    !data.endpoint ||
+                    !data.keys?.p256dh ||
+                    !data.keys?.auth
+                ) {
+                    throw new Error(
+                        "Invalid push subscription."
+                    );
+                }
+
+                const response = await fetch(
+                    `${SUPABASE_URL}/rest/v1/rpc/fh_register_staff_push`,
+                    {
+                        method: "POST",
+                        headers: {
+                            apikey: SUPABASE_KEY,
+                            Authorization: `Bearer ${accessToken}`,
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            p_endpoint: data.endpoint,
+                            p_p256dh: data.keys.p256dh,
+                            p_auth: data.keys.auth
+                        })
+                    }
+                );
+
+                if (!response.ok) {
+                    throw new Error(await response.text());
+                }
+
+                const registered = await response.json();
+
+                if (registered !== true) {
+                    throw new Error(
+                        "Unable to register notifications."
+                    );
+                }
+
+                enableNotificationsBtn.textContent =
+                    "🔔 Notifications Enabled";
+
+                alert(
+                    "Admin notifications enabled successfully ✅"
+                );
+
+            } catch (error) {
+
+                console.error(
+                    "Push notification error:",
+                    error
+                );
+
+                enableNotificationsBtn.textContent =
+                    "🔔 Enable Notifications";
+
+                alert(
+                    error.message ||
+                    "Unable to enable notifications."
+                );
+
+            } finally {
+
+                enableNotificationsBtn.disabled = false;
+
+            }
         }
-    });
+    );
 }
 // Admin Order Search
 const orderSearch = document.getElementById("orderSearch");
