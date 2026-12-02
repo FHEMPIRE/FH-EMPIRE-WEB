@@ -463,15 +463,380 @@ a[href="assistant-management.html"]:hover {
     transition: all 0.2s ease;
 }
 </style>
+<style>
+/* FH EMPIRE — Central Administration Portal */
 
+#fhPortalHome[hidden],
+#fhPoppoSection[hidden] {
+    display: none !important;
+}
+
+.fh-portal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    flex-wrap: wrap;
+    padding: 22px 0;
+    border-bottom: 1px solid #3b301b;
+    margin-bottom: 30px;
+}
+
+.fh-portal-brand {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.fh-portal-brand img {
+    width: 65px;
+    height: 65px;
+    object-fit: contain;
+}
+
+.fh-portal-brand h1 {
+    color: #ffcc33;
+    font-size: 28px;
+    margin: 0 0 6px;
+}
+
+.fh-portal-brand p {
+    color: #999;
+    font-size: 13px;
+    margin: 0;
+}
+
+.fh-portal-heading {
+    margin: 30px 0 18px;
+}
+
+.fh-portal-heading h2 {
+    color: #ffcc33;
+    font-size: 22px;
+    margin-bottom: 8px;
+}
+
+.fh-portal-heading p {
+    color: #999;
+    font-size: 14px;
+}
+
+.fh-platform-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.fh-platform-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 230px;
+    padding: 26px;
+    border: 1px solid #5b4923;
+    border-radius: 18px;
+    background: linear-gradient(145deg, #19160f, #0c0c0c);
+    color: #fff;
+    text-align: left;
+    cursor: pointer;
+    transition: transform .2s, border-color .2s,
+                box-shadow .2s;
+}
+
+.fh-platform-card:not(:disabled):hover {
+    transform: translateY(-4px);
+    border-color: #ffcc33;
+    box-shadow: 0 10px 30px rgba(255, 204, 51, .08);
+}
+
+.fh-platform-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 58px;
+    height: 58px;
+    border: 1px solid #655124;
+    border-radius: 15px;
+    background: #292113;
+    font-size: 27px;
+    margin-bottom: 18px;
+}
+
+.fh-platform-card h3 {
+    font-size: 22px;
+    color: #ffcc33;
+    margin: 0 0 10px;
+}
+
+.fh-platform-card p {
+    font-size: 13px;
+    line-height: 1.7;
+    color: #aaa;
+    margin: 0 0 22px;
+}
+
+.fh-platform-link {
+    margin-top: auto;
+    color: #ffcc33;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.fh-platform-label {
+    position: absolute;
+    top: 22px;
+    right: 22px;
+    border-radius: 20px;
+    padding: 6px 11px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .7px;
+    background: #123b25;
+    color: #4ade80;
+}
+
+.fh-platform-card.fh-coming-soon {
+    background: linear-gradient(145deg, #171717, #0c0c0c);
+    border-color: #333;
+    cursor: default;
+    opacity: .65;
+}
+
+.fh-coming-soon .fh-platform-label {
+    background: #292929;
+    color: #aaa;
+}
+
+.fh-section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px;
+    margin: 25px 0;
+}
+
+.fh-section-header h2 {
+    color: #ffcc33;
+    margin: 0 0 7px;
+}
+
+.fh-section-header p {
+    color: #999;
+    font-size: 13px;
+    margin: 0;
+}
+
+.fh-back-btn {
+    background: #171717;
+    color: #ffcc33;
+    border: 1px solid #806515;
+    border-radius: 9px;
+    padding: 11px 17px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.fh-back-btn:hover {
+    background: #ffcc33;
+    color: #000;
+}
+
+.fh-poppo-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 25px;
+}
+
+.fh-poppo-tools > a,
+.fh-poppo-tools > button {
+    margin: 0 !important;
+}
+
+.fh-portal-footer {
+    text-align: center;
+    color: #777;
+    border-top: 1px solid #292929;
+    margin-top: 40px;
+    padding: 22px 10px;
+    font-size: 12px;
+}
+
+@media (max-width: 600px) {
+    .fh-platform-grid {
+        grid-template-columns: 1fr;
+        gap: 14px;
+    }
+
+    .fh-platform-card {
+        min-height: 210px;
+        padding: 20px;
+    }
+
+    .fh-portal-brand img {
+        width: 45px;
+        height: 45px;
+    }
+
+    .fh-portal-brand h1 {
+        font-size: 23px;
+    }
+
+    .fh-portal-brand p {
+        font-size: 11px;
+    }
+
+    .fh-poppo-tools {
+        display: grid;
+        grid-template-columns: 1fr;
+    }
+
+    .fh-poppo-tools > a,
+    .fh-poppo-tools > button {
+        text-align: center;
+        box-sizing: border-box;
+        width: 100%;
+    }
+}
+</style>
+<style>
+.fh-poppo-logo {
+    width: 76px;
+    height: 76px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    overflow: hidden;
+}
+
+.fh-poppo-logo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: 18px;
+}
+</style>
+<style>
+#fhPortalHome,
+#fhPoppoSection {
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: 0 !important;
+}
+
+.fh-portal-header {
+    margin-bottom: 24px;
+}
+
+.fh-portal-heading {
+    margin: 20px 0;
+}
+
+.fh-portal-heading h2 {
+    font-size: 25px;
+    margin: 0 0 10px;
+}
+</style>
 </head>
 
 <body>
 
     <div class="admin-container">
-        <h1>FH EMPIRE</h1>
-        <h2>Order Management</h2>
-        <button id="logoutBtn" class="logout-btn">Logout</button>
+       <header class="fh-portal-header">
+    <div class="fh-portal-brand">
+        <img src="images/logo.png" alt="FH EMPIRE">
+        <div>
+            <h1>FH EMPIRE</h1>
+            <p>Central Administration Portal</p>
+        </div>
+    </div>
+
+    <button id="logoutBtn" class="logout-btn">
+        Logout
+    </button>
+</header>
+
+<section id="fhPortalHome">
+
+    <div class="fh-portal-heading">
+        <h2>Platform Management</h2>
+        <p>Select a platform to manage your business operations.</p>
+    </div>
+
+    <div class="fh-platform-grid">
+
+        <button type="button"
+                id="fhOpenPoppo"
+                class="fh-platform-card">
+
+            <span class="fh-platform-label">ACTIVE</span>
+           <span class="fh-platform-icon fh-poppo-logo">
+    <img src="images/poppo-logo.png" alt="Poppo Live">
+</span>
+
+            <h3>Poppo Live</h3>
+
+            <p>
+                Order Management, Coins, Hosting,
+                Sending Optimizer, Payment Accounts
+                and Assistant Management.
+            </p>
+
+            <span class="fh-platform-link">
+                Manage Platform →
+            </span>
+        </button>
+
+        <button type="button"
+                class="fh-platform-card fh-coming-soon"
+                disabled>
+
+            <span class="fh-platform-label">COMING SOON</span>
+            <span class="fh-platform-icon">💎</span>
+
+            <h3>Crush Live</h3>
+
+            <p>
+                Coins Trading, Agency Management,
+                Hosting and Business Operations.
+            </p>
+
+            <span class="fh-platform-link">
+                Coming Soon
+            </span>
+        </button>
+
+    </div>
+
+    <footer class="fh-portal-footer">
+        FH EMPIRE | Central Administration System
+    </footer>
+
+</section>
+
+<section id="fhPoppoSection" hidden>
+
+    <div class="fh-section-header">
+        <div>
+            <h2>Poppo Live Management</h2>
+            <p>Manage your Poppo Live business operations.</p>
+        </div>
+
+        <button type="button"
+                id="fhBackToPortal"
+                class="fh-back-btn">
+            ← Back to Dashboard
+        </button>
+    </div>
+
+    <div class="fh-poppo-tools">
         <button id="enableNotificationsBtn" class="logout-btn">
     🔔 Enable Notifications
 </button>
@@ -516,7 +881,7 @@ a[href="assistant-management.html"]:hover {
    ">
     👥 Assistant Management
 </a>
-
+</div>
 <div id="adminAvailabilityPanel" class="fh-availability-panel">
   <div class="fh-availability-header">
     <div>
@@ -656,9 +1021,9 @@ a[href="assistant-management.html"]:hover {
     </button>
 </div>
 
-        </div>
+               </div>
+    </section>
     </div>
-
 <div id="receiptModal" class="receipt-modal" hidden>
     <div class="receipt-modal-box">
         <button type="button" id="closeReceiptModal" class="receipt-close-btn">
@@ -696,6 +1061,46 @@ a[href="assistant-management.html"]:hover {
 </div>
 
 <script src="admin.js?v=20261107-2"></script>
+<script>
+(function () {
+    "use strict";
 
+    const portal = document.getElementById("fhPortalHome");
+    const poppo = document.getElementById("fhPoppoSection");
+    const openPoppo = document.getElementById("fhOpenPoppo");
+    const backBtn = document.getElementById("fhBackToPortal");
+
+    function showPoppo() {
+        portal.hidden = true;
+        poppo.hidden = false;
+
+        sessionStorage.setItem("fh_admin_section", "poppo");
+
+        window.scrollTo(0, 0);
+        window.dispatchEvent(new Event("resize"));
+    }
+
+    function showPortal() {
+        poppo.hidden = true;
+        portal.hidden = false;
+
+        sessionStorage.removeItem("fh_admin_section");
+
+        window.scrollTo(0, 0);
+    }
+
+    openPoppo.addEventListener("click", showPoppo);
+    backBtn.addEventListener("click", showPortal);
+
+    if (
+        sessionStorage.getItem("fh_admin_section") === "poppo" ||
+        new URLSearchParams(window.location.search).get("section") === "poppo"
+    ) {
+        showPoppo();
+    } else {
+        showPortal();
+    }
+})();
+</script>
 </body>
 </html>
