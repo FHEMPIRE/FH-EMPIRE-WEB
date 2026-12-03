@@ -258,6 +258,23 @@
 </div>
 
   </div>
+  <div class="actions" style="margin-top:22px;">
+  <button
+    type="button"
+    id="fhRocketProfitGenerator"
+    style="
+      width:100%;
+      padding:15px;
+      background:#d4af37;
+      color:#111;
+      font-size:15px;
+      font-weight:700;
+      border-radius:10px;
+    "
+  >
+    🚀 Sending Profit & Request Generator
+  </button>
+</div>
 </section>
 
 
@@ -1398,6 +1415,39 @@ totals.receivingUSD += totalReceivingPoints / 10000;
 
   update("rocketWeeklyTarget", fmt(totals.target));
   update("rocketCompleted", fmt(totals.completed));
+  // FH EMPIRE — Sending Calculator Data
+window.fhRocketProfitData = {
+  weekStart: week.start,
+  weekEnd: week.end,
+
+  hosts: results
+    .filter(({ host }) => host.isActive === true)
+    .map(({ host, record, transactions }) => {
+
+      const target = Number(
+        record ? record.sending_target : host.sendingTarget
+      );
+
+      const completed = transactions
+        .filter(t => t.transaction_type === "sending")
+        .reduce(
+          (sum, t) => sum + Number(t.sending_coins || 0),
+          0
+        );
+
+      return {
+        id: String(host.id),
+        name: host.name,
+        category: host.category,
+        remaining: Math.max(0, target - completed),
+        chargeRate: Number(
+  record ? record.charge_rate : host.chargeRate
+)
+      };
+
+    })
+    .filter(host => host.remaining > 0)
+};
   update("rocketRemaining", fmt(totals.remaining));
   update("rocketTargetCompleted", fmt(totals.targetCompleted));
   update("rocketNotStarted", fmt(totals.notStarted));
@@ -5831,6 +5881,940 @@ card.append(
     }
   });
 </script>
+<script>
+// ============================================
+// FH EMPIRE — ROCKET SENDING PROFIT GENERATOR
+// ============================================
 
+document.getElementById("fhRocketProfitGenerator")
+  .addEventListener("click", fhOpenRocketProfitGenerator);
+
+function fhOpenRocketProfitGenerator() {
+
+  const data = window.fhRocketProfitData;
+
+  if (!data || data.weekStart !== fhGetPoppoWeek().start) {
+    alert("Please refresh the dashboard and wait for host data.");
+    return;
+  }
+
+  const hosts = data.hosts;
+
+  if (hosts.some(h =>
+    !Number.isFinite(h.chargeRate) || h.chargeRate < 0
+  )) {
+    alert("Invalid registered host charge rate.");
+    return;
+  }
+
+  const actualSending = hosts.reduce(
+    (sum, h) => sum + h.remaining, 0
+  );
+
+  const actualCharges = hosts.reduce(
+    (sum, h) =>
+      sum + h.remaining / 100000 * h.chargeRate,
+    0
+  );
+
+  const averageCharge = actualSending > 0
+    ? actualCharges / actualSending * 100000
+    : 200;
+
+  document.getElementById("fhRocketProfitModal")?.remove();
+
+  const dialog = document.createElement("dialog");
+  dialog.id = "fhRocketProfitModal";
+
+  dialog.innerHTML = `
+    <style>
+
+      #fhRocketProfitModal {
+        width:min(780px,96vw);
+        max-height:92vh;
+        background:#111;
+        color:#fff;
+        border:1px solid #80651d;
+        border-radius:16px;
+        padding:0;
+        overflow:auto;
+        box-shadow:0 20px 80px #000a;
+      }
+
+      #fhRocketProfitModal::backdrop {
+        background:rgba(0,0,0,.85);
+        backdrop-filter:blur(5px);
+      }
+
+      #fhRocketProfitModal .rp-header {
+        display:flex;
+        align-items:center;
+        justify-content:space-between;
+        gap:12px;
+        padding:20px;
+        border-bottom:1px solid #40371c;
+        background:#151515;
+        position:sticky;
+        top:0;
+        z-index:5;
+      }
+
+      #fhRocketProfitModal .rp-body {
+        padding:20px;
+      }
+
+      #fhRocketProfitModal .rp-grid {
+        display:grid;
+        grid-template-columns:repeat(2,minmax(0,1fr));
+        gap:14px;
+      }
+
+      #fhRocketProfitModal label {
+        color:#d4af37;
+        font-size:12px;
+        margin-bottom:8px;
+      }
+
+      #fhRocketProfitModal input {
+        background:#191919;
+        border:1px solid #444;
+        color:#fff;
+        font-weight:600;
+      }
+
+      #fhRocketProfitModal .rp-card {
+        padding:16px;
+        background:#202020;
+        border:1px solid #393939;
+        border-radius:10px;
+        overflow-wrap:anywhere;
+      }
+
+      #fhRocketProfitModal .rp-card small {
+        display:block;
+        color:#aaa;
+        font-size:11px;
+        margin-bottom:10px;
+      }
+
+      #fhRocketProfitModal .rp-card strong {
+        font-size:23px;
+        color:#ffd700;
+      }
+
+      #fhRocketProfitModal .rp-row {
+        display:flex;
+        align-items:center;
+        justify-content:space-between;
+        gap:15px;
+        padding:12px 0;
+        border-bottom:1px solid #292929;
+        font-size:13px;
+      }
+
+      #fhRocketProfitModal .rp-row span {
+        color:#bbb;
+      }
+
+      #fhRocketProfitModal .rp-row strong {
+        text-align:right;
+        overflow-wrap:anywhere;
+      }
+
+      #fhRocketProfitModal .rp-title {
+        color:#d4af37;
+        font-size:15px;
+        margin:24px 0 15px;
+      }
+
+      #fhRocketProfitModal .rp-close {
+        all:unset;
+        box-sizing:border-box;
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        flex-shrink:0;
+        width:34px;
+        height:34px;
+        background:#202020;
+        color:#bdbdbd;
+        border:1px solid #444;
+        border-radius:50%;
+        font-family:Arial,sans-serif;
+        font-size:24px;
+        line-height:1;
+        cursor:pointer;
+        box-shadow:none;
+        transition:all .2s ease;
+      }
+
+      #fhRocketProfitModal .rp-close:hover {
+        background:#3b1717;
+        color:#ff7777;
+        border-color:#713333;
+      }
+
+      #fhRocketProfitModal textarea {
+        width:100%;
+        min-height:290px;
+        background:#0b141a;
+        color:#e9edef;
+        border:1px solid #34454f;
+        border-radius:10px;
+        padding:14px;
+        font-family:inherit;
+        font-size:13px;
+        line-height:1.7;
+        resize:vertical;
+      }
+
+      #fhRocketProfitModal button:disabled {
+        opacity:.45;
+        cursor:not-allowed;
+      }
+
+      @media(max-width:550px) {
+
+        #fhRocketProfitModal .rp-body {
+          padding:14px;
+        }
+
+        #fhRocketProfitModal .rp-header {
+          padding:15px;
+        }
+
+        #fhRocketProfitModal .rp-grid {
+          gap:10px;
+        }
+
+        #fhRocketProfitModal .rp-card {
+          padding:12px;
+        }
+
+        #fhRocketProfitModal .rp-card strong {
+          font-size:18px;
+        }
+
+        #fhRocketProfitModal input {
+          padding:10px;
+          font-size:14px;
+        }
+
+        #fhRocketProfitModal .rp-row {
+          font-size:12px;
+        }
+      }
+
+    </style>
+
+    <div class="rp-header">
+
+      <div>
+        <div style="
+          color:#d4af37;
+          font-size:11px;
+          letter-spacing:2px;
+          font-weight:bold;
+        ">
+          FH EMPIRE AGENCY
+        </div>
+
+        <h2 style="
+          color:#fff;
+          margin:7px 0;
+          font-size:19px;
+        ">
+          🚀 Sending Profit Calculator
+        </h2>
+
+        <small style="color:#aaa;">
+          Rocket & Esports • Financial Planning
+        </small>
+      </div>
+
+      <button type="button"
+        class="rp-close"
+        id="rpClose"
+        aria-label="Close"
+        title="Close">×</button>
+
+    </div>
+
+    <div class="rp-body">
+
+      <div class="rp-grid">
+
+        <div class="rp-card">
+          <small>HOSTS REQUIRING SENDING</small>
+          <strong id="rpActualHosts">0</strong>
+        </div>
+
+        <div class="rp-card">
+          <small>ACTUAL REMAINING SENDING</small>
+          <strong id="rpActualSending">0</strong>
+        </div>
+
+      </div>
+
+      <h3 class="rp-title">⚙ Calculation Settings</h3>
+
+      <div class="rp-grid">
+
+        <div>
+          <label>Total Hosts</label>
+          <input id="rpHosts" type="number"
+            min="1" step="1">
+        </div>
+
+        <div>
+          <label>Required Sending</label>
+          <input id="rpSending" type="text"
+            inputmode="numeric">
+        </div>
+
+        <div>
+          <label>Purchase Rate / 100K</label>
+          <input id="rpPurchase" type="number"
+            min="0.01" step="0.01">
+        </div>
+
+        <div>
+          <label>Coins Selling Rate / 10K</label>
+          <input id="rpSale" type="number"
+            min="0.01" step="0.01">
+        </div>
+
+        <div>
+          <label>Host Receiving (%)</label>
+          <input id="rpReceiving" type="number"
+            min="0" max="100" step="0.01">
+        </div>
+
+        <div>
+          <label>Agency Commission (%)</label>
+          <input id="rpAgency" type="number"
+            min="0" max="100" step="0.01">
+        </div>
+
+        <div>
+          <label>Host Charges / 100K</label>
+          <input id="rpCharge" type="number"
+            min="0" step="any">
+        </div>
+
+        <div>
+          <label>Coins per USD</label>
+          <input id="rpCoinsPerUSD" type="number"
+            min="1" step="1">
+        </div>
+
+        <div>
+          <label>Other Expenses (PKR)</label>
+          <input id="rpExpenses" type="number"
+            min="0" step="0.01">
+        </div>
+
+        <div>
+          <label>Coins Exchange Rate / 10K</label>
+          <input id="rpExchange" type="number"
+            min="0.01" step="0.01">
+        </div>
+
+      </div>
+
+      <p id="rpChargeInfo" style="
+        color:#aaa;
+        font-size:12px;
+        line-height:1.6;
+      "></p>
+
+      <button type="button" id="rpReset"
+        style="
+          width:100%;
+          margin-top:10px;
+          background:#262626;
+          color:#d4af37;
+          border:1px solid #66531d;
+        ">
+        ↻ Reset to Actual Data
+      </button>
+
+      <h3 class="rp-title">
+        📊 Projected Financial Breakdown
+      </h3>
+
+      <div id="rpBreakdown" style="
+        background:#171717;
+        padding:8px 16px;
+        border:1px solid #333;
+        border-radius:10px;
+      "></div>
+
+      <div class="rp-grid" style="margin-top:16px;">
+
+        <div class="rp-card" id="rpProfitCard">
+          <small id="rpProfitLabel">PROJECTED PROFIT</small>
+          <strong id="rpProfit">Rs 0</strong>
+        </div>
+
+        <div class="rp-card">
+          <small>RETURN ON INVESTMENT</small>
+          <strong id="rpROI">0%</strong>
+        </div>
+
+        <div class="rp-card">
+          <small>BREAK-EVEN PURCHASE / 100K</small>
+          <strong id="rpBreakEven">Rs 0</strong>
+        </div>
+
+        <div class="rp-card">
+          <small>PROFIT / 100K SENDING</small>
+          <strong id="rpProfitPerLac">Rs 0</strong>
+        </div>
+
+      </div>
+
+      <div id="rpDecision" style="
+        padding:14px;
+        margin:15px 0;
+        border-radius:9px;
+        text-align:center;
+        font-weight:bold;
+        font-size:13px;
+      "></div>
+
+      <button type="button" id="rpCopyReport"
+        style="
+          width:100%;
+          background:#28220f;
+          color:#ffd700;
+          border:1px solid #80651d;
+        ">
+        📋 Copy Internal Profit Report
+      </button>
+
+      <h3 class="rp-title">
+        🟢 Sender WhatsApp Message
+      </h3>
+
+      <textarea id="rpMessage" readonly></textarea>
+
+      <div class="rp-grid" style="margin-top:12px;">
+
+        <button type="button" id="rpCopyMessage"
+          style="background:#d4af37;color:#111;">
+          📋 Copy Message
+        </button>
+
+        <button type="button" id="rpShare"
+          style="background:#128c7e;color:#fff;">
+          🟢 WhatsApp
+        </button>
+
+      </div>
+
+      <div id="rpFeedback" style="
+        text-align:center;
+        color:#4ade80;
+        font-size:12px;
+        margin-top:14px;
+        min-height:16px;
+      "></div>
+
+      <p style="
+        color:#888;
+        font-size:11px;
+        text-align:center;
+        line-height:1.6;
+      ">
+        Planning only. No sending, withdrawal or payment
+        records will be saved.
+      </p>
+
+    </div>
+  `;
+
+  document.body.appendChild(dialog);
+
+  const get = id => dialog.querySelector("#" + id);
+
+  const fmt = n => Number(n).toLocaleString("en-US", {
+    maximumFractionDigits:2
+  });
+
+  const money = n => "Rs " + Number(n).toLocaleString(
+    "en-US", {
+      minimumFractionDigits:2,
+      maximumFractionDigits:2
+    }
+  );
+
+  const usd = n => "$" + Number(n).toLocaleString(
+    "en-US", {
+      minimumFractionDigits:2,
+      maximumFractionDigits:2
+    }
+  );
+
+  const number = id =>
+    Number(get(id).value.replace(/,/g, ""));
+
+  let internalReport = "";
+  let manualCharge = false;
+  let manualExchange = false;
+
+  get("rpActualHosts").textContent = fmt(hosts.length);
+  get("rpActualSending").textContent = fmt(actualSending);
+
+  function resetSettings() {
+
+    manualCharge = false;
+    manualExchange = false;
+
+    get("rpHosts").value = hosts.length;
+    get("rpSending").value = fmt(actualSending);
+    get("rpPurchase").value = 2600;
+    get("rpSale").value = 290;
+    get("rpReceiving").value = 70;
+    get("rpAgency").value = 20;
+    get("rpCharge").value = averageCharge;
+    get("rpCoinsPerUSD").value = 9900;
+    get("rpExpenses").value = 0;
+    get("rpExchange").value = 290;
+
+    calculate();
+  }
+
+  function calculate() {
+
+    const hostCount = number("rpHosts");
+    const sending = number("rpSending");
+    const purchaseRate = number("rpPurchase");
+    const saleRate = number("rpSale");
+    const receivingRate = number("rpReceiving");
+    const agencyRate = number("rpAgency");
+    const coinsPerUSD = number("rpCoinsPerUSD");
+    const expenses = number("rpExpenses");
+
+    if (!manualExchange) {
+      get("rpExchange").value = saleRate;
+    }
+
+    if (!manualCharge) {
+      get("rpCharge").value = averageCharge;
+    }
+
+    const exchangeRate = number("rpExchange");
+    const chargeRate = number("rpCharge");
+
+    get("rpChargeInfo").textContent = manualCharge
+      ? "Manual host charge rate applied."
+      : "Automatic weighted charge rate based on actual remaining host targets. Custom sending uses the same proportional average.";
+
+    const valid =
+      Number.isSafeInteger(hostCount) &&
+      hostCount > 0 &&
+      Number.isSafeInteger(sending) &&
+      sending > 0 &&
+      purchaseRate > 0 &&
+      saleRate > 0 &&
+      receivingRate >= 0 &&
+      receivingRate <= 100 &&
+      agencyRate >= 0 &&
+      agencyRate <= 100 &&
+      coinsPerUSD > 0 &&
+      chargeRate >= 0 &&
+      expenses >= 0 &&
+      exchangeRate > 0 &&
+      [
+        purchaseRate, saleRate, receivingRate,
+        agencyRate, coinsPerUSD, chargeRate,
+        expenses, exchangeRate
+      ].every(Number.isFinite) &&
+      [
+        "rpHosts", "rpSending", "rpPurchase",
+        "rpSale", "rpReceiving", "rpAgency",
+        "rpCoinsPerUSD", "rpCharge",
+        "rpExpenses", "rpExchange"
+      ].every(id => get(id).value.trim() !== "");
+
+    const actionIds = [
+      "rpCopyReport",
+      "rpCopyMessage",
+      "rpShare"
+    ];
+
+    actionIds.forEach(id => {
+      get(id).disabled = !valid;
+    });
+
+    get("rpFeedback").textContent = "";
+
+    if (!valid) {
+
+      internalReport = "";
+      get("rpBreakdown").textContent =
+        "Please enter valid calculation values.";
+
+      get("rpMessage").value = "";
+
+      [
+        "rpProfit", "rpROI",
+        "rpBreakEven", "rpProfitPerLac"
+      ].forEach(id => {
+        get(id).textContent = "—";
+      });
+
+      get("rpDecision").textContent =
+        "Invalid calculation settings.";
+
+      get("rpDecision").style.color = "#ff7777";
+
+      return;
+    }
+
+    // =====================================
+    // FINANCIAL CALCULATIONS
+    // =====================================
+
+    const purchaseCost =
+      Math.round(sending / 100000 * purchaseRate * 100) / 100;
+
+    const receivingPoints =
+      sending * receivingRate / 100;
+
+    const hostUSD =
+      receivingPoints / 10000;
+
+    const agencyUSD =
+      hostUSD * agencyRate / 100;
+
+    const totalUSD =
+      hostUSD + agencyUSD;
+
+    const recoverableCoins =
+      Math.floor(totalUSD * coinsPerUSD + 0.000001);
+
+    const salesRevenue =
+      recoverableCoins / 10000 * saleRate;
+
+    const hostCharges =
+      sending / 100000 * chargeRate;
+
+    const totalRevenue =
+      salesRevenue + hostCharges;
+
+    const totalCost =
+      purchaseCost + expenses;
+
+    const profit =
+      totalRevenue - totalCost;
+
+    const roi =
+      totalCost > 0
+        ? profit / totalCost * 100
+        : 0;
+
+    const breakEven =
+      (totalRevenue - expenses) /
+      sending * 100000;
+
+    const profitPerLac =
+      profit / sending * 100000;
+
+    const exchangeCoins =
+      Math.floor(purchaseCost / exchangeRate * 10000);
+
+    const exchangeSettlementValue =
+      exchangeCoins / 10000 * saleRate;
+
+    const exchangeProfit =
+      totalRevenue - exchangeSettlementValue - expenses;
+
+    const profitable = profit >= 0;
+
+    const profitColor =
+      profitable ? "#4ade80" : "#ff7777";
+
+    const rows = [
+
+      ["Total Hosts", fmt(hostCount)],
+
+      ["Required Sending", fmt(sending)],
+
+      ["Sender Purchase Cost", money(purchaseCost)],
+
+      ["Host Receiving Points", fmt(receivingPoints)],
+
+      ["Host Receiving USD", usd(hostUSD)],
+
+      ["Agency Commission USD", usd(agencyUSD)],
+
+      ["Total Recoverable USD", usd(totalUSD)],
+
+      ["Total Recoverable Coins", fmt(recoverableCoins)],
+
+      ["Expected Coins Sale", money(salesRevenue)],
+
+      ["Host Sending Charges", money(hostCharges)],
+
+      ["Total Expected Revenue", money(totalRevenue)],
+
+      ["Other Expenses", money(expenses)],
+
+      ["Total Investment", money(totalCost)],
+
+      ["Sender Exchange Coins", fmt(exchangeCoins)],
+
+      ["Profit if Paid in Coins", money(exchangeProfit)]
+
+    ];
+
+    const breakdown = get("rpBreakdown");
+    breakdown.replaceChildren();
+
+    rows.forEach(([label, value]) => {
+
+      const row = document.createElement("div");
+      row.className = "rp-row";
+
+      const left = document.createElement("span");
+      left.textContent = label;
+
+      const right = document.createElement("strong");
+      right.textContent = value;
+
+      row.append(left, right);
+      breakdown.appendChild(row);
+
+    });
+
+    get("rpProfitLabel").textContent =
+      profit > 0
+        ? "PROJECTED PROFIT"
+        : profit < 0
+          ? "PROJECTED LOSS"
+          : "BREAK EVEN";
+
+    get("rpProfit").textContent = money(Math.abs(profit));
+    get("rpProfit").style.color = profitColor;
+
+    get("rpProfitCard").style.background =
+      profitable ? "#11251a" : "#301616";
+
+    get("rpProfitCard").style.borderColor =
+      profitable ? "#245b38" : "#713333";
+
+    get("rpROI").textContent = roi.toFixed(2) + "%";
+    get("rpROI").style.color = profitColor;
+
+    get("rpBreakEven").textContent = money(breakEven);
+
+    get("rpProfitPerLac").textContent =
+      money(profitPerLac);
+
+    get("rpProfitPerLac").style.color = profitColor;
+
+    const decision = get("rpDecision");
+
+    decision.style.background =
+      profitable ? "#11251a" : "#301616";
+
+    decision.style.color = profitColor;
+
+    decision.textContent =
+      profit > 0
+        ? "✓ PROJECTED PROFIT — CASH SETTLEMENT"
+        : profit < 0
+          ? "⚠ PROJECTED LOSS — REVIEW PURCHASE RATE"
+          : "BREAK EVEN — NO PROFIT OR LOSS";
+
+    // =====================================
+    // INTERNAL FINANCIAL REPORT
+    // =====================================
+
+    internalReport = [
+
+      "👑 *FH EMPIRE AGENCY*",
+      "🚀 *ROCKET SENDING PROFIT REPORT*",
+      "━━━━━━━━━━━━━━━━━━",
+      "",
+      "👥 Total Hosts: " + fmt(hostCount),
+      "📥 Required Sending: " + fmt(sending),
+      "",
+      "*RATE INFORMATION*",
+      "• Purchase / 100K: " + money(purchaseRate),
+      "• Sale / 10K: " + money(saleRate),
+      "• Host Charges / 100K: " + money(chargeRate),
+      "• Host Receiving: " + receivingRate + "%",
+      "• Agency Commission: " + agencyRate + "%",
+      "",
+      "*FINANCIAL BREAKDOWN*",
+      "• Purchase Cost: " + money(purchaseCost),
+      "• Host Receiving: " + usd(hostUSD),
+      "• Agency Commission: " + usd(agencyUSD),
+      "• Total USD: " + usd(totalUSD),
+      "• Recoverable Coins: " + fmt(recoverableCoins),
+      "• Expected Sales: " + money(salesRevenue),
+      "• Host Charges: " + money(hostCharges),
+      "• Total Revenue: " + money(totalRevenue),
+      "• Other Expenses: " + money(expenses),
+      "",
+      (profitable ? "🟢" : "🔴") +
+        " *Projected " +
+        (profitable ? "Profit" : "Loss") +
+        ": " + money(Math.abs(profit)) + "*",
+      "",
+      "• ROI: " + roi.toFixed(2) + "%",
+      "• Profit / 100K: " + money(profitPerLac),
+      "• Break-even Rate: " + money(breakEven),
+      "• Profit if Paid in Coins: " + money(exchangeProfit),
+      "",
+      "Projection only — assumes full recovery.",
+      "━━━━━━━━━━━━━━━━━━",
+      "🏢 *FH EMPIRE*"
+
+    ].join("\\n").replace(/\\n/g, "\n");
+
+    // =====================================
+    // PUBLIC SENDER WHATSAPP MESSAGE
+    // =====================================
+
+    get("rpMessage").value = [
+
+      "👑 *FH EMPIRE AGENCY*",
+      "🚀 *ROCKET SENDING REQUIRED*",
+      "━━━━━━━━━━━━━━━━━━",
+      "",
+      "👥 Total Hosts: " + fmt(hostCount),
+      "📥 *Required Sending:* " + fmt(sending),
+      "",
+      "💵 *OPTION 1 — CASH PAYMENT*",
+      "",
+      "• Exchange Rate: 100,000 Sending = Rs " +
+        fmt(purchaseRate),
+      "• Total Payment: *" +
+        money(purchaseCost) + "*",
+      "",
+      "🪙 *OPTION 2 — COINS EXCHANGE*",
+      "",
+      "• Coins Rate: 10,000 Coins = Rs " +
+        fmt(exchangeRate),
+      "• Total Coins: *" + fmt(exchangeCoins) + "*",
+      "",
+      "━━━━━━━━━━━━━━━━━━",
+      "🤝 Confirm before sending.",
+      "",
+      "🏢 *FH EMPIRE*",
+      "🌐 fhempire.com"
+
+    ].join("\n");
+
+  }
+
+  // =====================================
+  // LIVE INPUT EVENTS
+  // =====================================
+
+  get("rpSending").addEventListener("input", () => {
+
+    const raw = get("rpSending").value.replace(/[^\d]/g, "");
+
+    get("rpSending").value =
+      raw ? fmt(Number(raw)) : "";
+
+    calculate();
+
+  });
+
+  get("rpCharge").addEventListener("input", () => {
+    manualCharge = true;
+    calculate();
+  });
+
+  get("rpExchange").addEventListener("input", () => {
+    manualExchange = true;
+    calculate();
+  });
+
+  [
+    "rpHosts",
+    "rpPurchase",
+    "rpSale",
+    "rpReceiving",
+    "rpAgency",
+    "rpCoinsPerUSD",
+    "rpExpenses"
+  ].forEach(id => {
+
+    get(id).addEventListener("input", calculate);
+
+  });
+
+  get("rpReset").addEventListener("click", resetSettings);
+
+  async function copyText(text, successMessage) {
+
+    try {
+
+      await navigator.clipboard.writeText(text);
+
+      get("rpFeedback").style.color = "#4ade80";
+      get("rpFeedback").textContent = successMessage;
+
+    } catch (error) {
+
+      get("rpFeedback").style.color = "#ff7777";
+      get("rpFeedback").textContent =
+        "Unable to copy. Please check clipboard permission.";
+
+    }
+
+  }
+
+  get("rpCopyReport").addEventListener("click", () => {
+
+    if (!internalReport) return;
+
+    copyText(
+      internalReport,
+      "✓ Internal profit report copied!"
+    );
+
+  });
+
+  get("rpCopyMessage").addEventListener("click", () => {
+
+    copyText(
+      get("rpMessage").value,
+      "✓ Sender message copied!"
+    );
+
+  });
+
+  get("rpShare").addEventListener("click", () => {
+
+    window.open(
+      "https://wa.me/?text=" +
+      encodeURIComponent(get("rpMessage").value),
+      "_blank",
+      "noopener,noreferrer"
+    );
+
+  });
+
+  get("rpClose").addEventListener("click", () => {
+    dialog.close();
+  });
+
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+  });
+
+  resetSettings();
+  dialog.showModal();
+
+}
+</script>
 </body>
 </html>
