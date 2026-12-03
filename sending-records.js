@@ -1805,6 +1805,484 @@ function reconstructPlan(planUnits) {
 
   return [...plan.allocation];
 }
+// ==========================================
+// FH EMPIRE — SENDER PAYMENT MESSAGE GENERATOR
+// ==========================================
+
+function fhOpenSenderMessageGenerator(data) {
+
+  document.getElementById("fhSenderMessageModal")?.remove();
+
+  const modal = document.createElement("div");
+  modal.id = "fhSenderMessageModal";
+
+  modal.style.cssText = `
+    position:fixed;
+    inset:0;
+    background:rgba(0,0,0,.85);
+    z-index:99999;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:15px;
+    box-sizing:border-box;
+    backdrop-filter:blur(5px);
+  `;
+
+  modal.innerHTML = `
+    <div style="
+      width:100%;
+      max-width:650px;
+      max-height:90vh;
+      overflow-y:auto;
+      background:#101010;
+      color:#fff;
+      border:1px solid #d4af37;
+      border-radius:16px;
+      padding:22px;
+      box-sizing:border-box;
+      box-shadow:0 20px 60px #000;
+    ">
+
+      <div style="
+        display:flex;
+        justify-content:space-between;
+        align-items:center;
+        gap:10px;
+        border-bottom:1px solid #40371c;
+        padding-bottom:15px;
+        margin-bottom:20px;
+      ">
+
+        <div>
+          <div style="
+            color:#d4af37;
+            font-size:12px;
+            letter-spacing:2px;
+            font-weight:bold;
+          ">
+            FH EMPIRE
+          </div>
+
+          <h2 style="
+            color:#fff;
+            font-size:20px;
+            margin:6px 0;
+          ">
+            Sending Request Generator
+          </h2>
+
+          <div style="font-size:12px;color:#aaa;">
+            Cash Payment & Coins Exchange
+          </div>
+        </div>
+
+       <button type="button" id="fhSenderClose"
+  title="Close"
+  aria-label="Close Sending Request"
+  style="
+    all:unset;
+    box-sizing:border-box;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    flex-shrink:0;
+    width:34px;
+    height:34px;
+    background:#202020;
+    color:#bdbdbd;
+    border:1px solid #444;
+    border-radius:50%;
+    font-family:Arial,sans-serif;
+    font-size:24px;
+    font-weight:400;
+    line-height:1;
+    cursor:pointer;
+    box-shadow:none !important;
+    transition:all .2s ease;
+  "
+  onmouseenter="this.style.background='#3b1717';this.style.color='#ff7777';this.style.borderColor='#713333';"
+  onmouseleave="this.style.background='#202020';this.style.color='#bdbdbd';this.style.borderColor='#444';"
+>×</button>
+
+      </div>
+
+      <label style="color:#d4af37;font-size:13px;">
+        Required Sending
+      </label>
+
+      <input id="fhSenderAmount" type="text"
+        inputmode="numeric"
+        style="
+          width:100%;
+          box-sizing:border-box;
+          padding:14px;
+          background:#191919;
+          color:#fff;
+          border:1px solid #555;
+          border-radius:8px;
+          font-size:20px;
+          font-weight:bold;
+          margin:8px 0 18px;
+        "
+      >
+
+      <div style="
+        display:grid;
+        grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+        gap:12px;
+      ">
+
+        <div>
+          <label style="color:#d4af37;font-size:12px;">
+            Sending Rate / 100K
+          </label>
+
+          <input id="fhSenderCashRate"
+            type="number" min="0.01" step="0.01"
+            style="
+              width:100%;
+              box-sizing:border-box;
+              background:#191919;
+              color:#fff;
+              border:1px solid #555;
+              border-radius:8px;
+              padding:12px;
+              margin-top:8px;
+              font-size:16px;
+            "
+          >
+        </div>
+
+        <div>
+          <label style="color:#d4af37;font-size:12px;">
+            Coins Rate / 10K
+          </label>
+
+          <input id="fhSenderCoinRate"
+            type="number" min="0.01" step="0.01"
+            style="
+              width:100%;
+              box-sizing:border-box;
+              background:#191919;
+              color:#fff;
+              border:1px solid #555;
+              border-radius:8px;
+              padding:12px;
+              margin-top:8px;
+              font-size:16px;
+            "
+          >
+        </div>
+
+      </div>
+
+      <div style="
+        display:grid;
+        grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+        gap:12px;
+        margin:20px 0;
+      ">
+
+        <div style="
+          background:#11251a;
+          border:1px solid #245b38;
+          border-radius:10px;
+          padding:16px;
+        ">
+          <div style="color:#86efac;font-size:11px;">
+            TOTAL CASH PAYMENT
+          </div>
+
+          <div id="fhSenderCashTotal" style="
+            color:#4ade80;
+            font-size:23px;
+            font-weight:bold;
+            margin-top:8px;
+            overflow-wrap:anywhere;
+          ">
+            Rs 0
+          </div>
+        </div>
+
+        <div style="
+          background:#28220f;
+          border:1px solid #66531d;
+          border-radius:10px;
+          padding:16px;
+        ">
+          <div style="color:#d4af37;font-size:11px;">
+            TOTAL EXCHANGE COINS
+          </div>
+
+          <div id="fhSenderCoinTotal" style="
+            color:#ffd700;
+            font-size:23px;
+            font-weight:bold;
+            margin-top:8px;
+            overflow-wrap:anywhere;
+          ">
+            0
+          </div>
+        </div>
+
+      </div>
+
+      <label style="color:#d4af37;font-size:13px;">
+        WhatsApp Message Preview
+      </label>
+
+      <textarea id="fhSenderMessagePreview"
+        readonly
+        style="
+          width:100%;
+          box-sizing:border-box;
+          height:310px;
+          resize:vertical;
+          background:#0b141a;
+          color:#e9edef;
+          border:1px solid #34454f;
+          border-radius:10px;
+          padding:15px;
+          margin:10px 0 15px;
+          font-size:13px;
+          line-height:1.7;
+          font-family:inherit;
+        "
+      ></textarea>
+
+      <div style="
+        display:grid;
+        grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+        gap:10px;
+      ">
+
+        <button type="button" id="fhSenderCopy"
+          style="
+            background:#d4af37;
+            color:#111;
+            border:0;
+            border-radius:8px;
+            padding:14px;
+            font-weight:bold;
+            cursor:pointer;
+          ">
+          📋 Copy Message
+        </button>
+
+        <button type="button" id="fhSenderShare"
+          style="
+            background:#128c7e;
+            color:#fff;
+            border:0;
+            border-radius:8px;
+            padding:14px;
+            font-weight:bold;
+            cursor:pointer;
+          ">
+          🟢 Share on WhatsApp
+        </button>
+
+      </div>
+
+      <div id="fhSenderFeedback" style="
+        text-align:center;
+        font-size:12px;
+        margin-top:12px;
+        min-height:16px;
+        color:#4ade80;
+      "></div>
+
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+
+  const get = id => modal.querySelector("#" + id);
+
+  const amountInput = get("fhSenderAmount");
+  const cashRateInput = get("fhSenderCashRate");
+  const coinRateInput = get("fhSenderCoinRate");
+  const preview = get("fhSenderMessagePreview");
+  const copyBtn = get("fhSenderCopy");
+  const shareBtn = get("fhSenderShare");
+  const feedback = get("fhSenderFeedback");
+
+  const fmt = value =>
+    Number(value).toLocaleString("en-US", {
+      maximumFractionDigits: 2
+    });
+
+  amountInput.value = fmt(data.sending);
+  cashRateInput.value = data.purchaseRate;
+
+  coinRateInput.value =
+    Number(data.exchangeRate) > 0
+      ? Number(Number(data.exchangeRate).toFixed(2))
+      : 290;
+
+  function updateMessage() {
+
+    const sending = Number(
+      amountInput.value.replace(/,/g, "")
+    );
+
+    const cashRate = Number(cashRateInput.value);
+    const coinRate = Number(coinRateInput.value);
+
+    const valid =
+      Number.isSafeInteger(sending) &&
+      sending > 0 &&
+      Number.isFinite(cashRate) &&
+      cashRate > 0 &&
+      Number.isFinite(coinRate) &&
+      coinRate > 0;
+
+    copyBtn.disabled = !valid;
+    shareBtn.disabled = !valid;
+
+    copyBtn.style.opacity = valid ? "1" : ".5";
+    shareBtn.style.opacity = valid ? "1" : ".5";
+
+    feedback.textContent = "";
+
+    if (!valid) {
+
+      get("fhSenderCashTotal").textContent = "Rs 0";
+      get("fhSenderCoinTotal").textContent = "0";
+
+      preview.value =
+        "Please enter valid sending amount and rates.";
+
+      return;
+    }
+
+    const cashPayment = Math.round(
+      sending / 100000 * cashRate * 100
+    ) / 100;
+
+    const exchangeCoins = Math.floor(
+      cashPayment / coinRate * 10000
+    );
+
+    if (
+      !Number.isFinite(cashPayment) ||
+      !Number.isSafeInteger(exchangeCoins)
+    ) {
+      copyBtn.disabled = true;
+      shareBtn.disabled = true;
+      get("fhSenderCashTotal").textContent = "—";
+      get("fhSenderCoinTotal").textContent = "—";
+      preview.value = "Amount exceeds supported limits.";
+      return;
+    }
+
+    get("fhSenderCashTotal").textContent =
+      "Rs " + fmt(cashPayment);
+
+    get("fhSenderCoinTotal").textContent =
+      fmt(exchangeCoins);
+
+    preview.value = [
+      "👑 *FH EMPIRE*",
+      "📢 *SENDING REQUIRED*",
+      "━━━━━━━━━━━━━━━━━━",
+      "",
+      "📥 *Required Sending:* " + fmt(sending),
+      "",
+      "💵 *OPTION 1 — CASH PAYMENT*",
+      "",
+      "• Exchange Rate: 100,000 Sending = Rs " +
+        fmt(cashRate),
+      "• Total Payment: *Rs " +
+        fmt(cashPayment) + "*",
+      "",
+      "🪙 *OPTION 2 — COINS EXCHANGE*",
+      "",
+      "• Coins Rate: 10,000 Coins = Rs " +
+        fmt(coinRate),
+      "• Total Coins: *" +
+        fmt(exchangeCoins) + "*",
+      "",
+      "━━━━━━━━━━━━━━━━━━",
+      "🤝 Confirm before sending.",
+      "",
+      "🏢 *FH EMPIRE*",
+      "🌐 fhempire.com"
+    ].join("\n");
+  }
+
+  amountInput.addEventListener("input", () => {
+
+    const raw = amountInput.value.replace(/[^\d]/g, "");
+
+    amountInput.value = raw
+      ? fmt(Number(raw))
+      : "";
+
+    updateMessage();
+  });
+
+  cashRateInput.addEventListener("input", updateMessage);
+  coinRateInput.addEventListener("input", updateMessage);
+
+  copyBtn.addEventListener("click", async () => {
+
+    if (copyBtn.disabled) return;
+
+    try {
+
+      await navigator.clipboard.writeText(preview.value);
+
+      feedback.style.color = "#4ade80";
+      feedback.textContent = "✓ WhatsApp message copied!";
+
+    } catch (error) {
+
+      preview.focus();
+      preview.select();
+
+      feedback.style.color = "#fbbf24";
+      feedback.textContent =
+        "Press Ctrl+C to copy the selected message.";
+    }
+  });
+
+  shareBtn.addEventListener("click", () => {
+
+    if (shareBtn.disabled) return;
+
+    window.open(
+      "https://wa.me/?text=" +
+      encodeURIComponent(preview.value),
+      "_blank",
+      "noopener,noreferrer"
+    );
+  });
+
+  const previousOverflow = document.body.style.overflow;
+  document.body.style.overflow = "hidden";
+
+  function closeModal() {
+    modal.remove();
+    document.body.style.overflow = previousOverflow;
+    document.removeEventListener("keydown", handleEscape);
+  }
+
+  function handleEscape(event) {
+    if (event.key === "Escape") closeModal();
+  }
+
+  document.addEventListener("keydown", handleEscape);
+
+  get("fhSenderClose").addEventListener("click", closeModal);
+
+  modal.addEventListener("click", event => {
+    if (event.target === modal) closeModal();
+  });
+
+  updateMessage();
+}
 function renderSelectedPlan(activePlan) {
 
 const selected = reconstructPlan(activePlan.units);
@@ -2010,7 +2488,37 @@ ${fmt(available - totalSending)}<br>
 `;
 
   optimizerResult.append(summary);
+// FH EMPIRE — Sender Payment Message Generator
+const senderMessageBtn = document.createElement("button");
 
+senderMessageBtn.type = "button";
+
+senderMessageBtn.textContent =
+  "🧾 Sender Payment Message";
+
+senderMessageBtn.style.cssText = `
+  display:block;
+  width:100%;
+  background:#d4af37;
+  color:#111;
+  border:0;
+  border-radius:10px;
+  padding:14px 18px;
+  margin:18px 0;
+  font-size:15px;
+  font-weight:700;
+  cursor:pointer;
+`;
+
+senderMessageBtn.addEventListener("click", () => {
+  fhOpenSenderMessageGenerator({
+    sending: totalSending,
+    purchaseRate: purchaseRate,
+    exchangeRate: sellingRate / 10
+  });
+});
+
+optimizerResult.append(senderMessageBtn);
   const title = document.createElement("h3");
   title.textContent = "Best Immediate Host Distribution";
   optimizerResult.append(title);
