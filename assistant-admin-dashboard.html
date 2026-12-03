@@ -347,6 +347,121 @@ th{color:var(--gold)}
   }
 }
 </style>
+<style>
+/* FH EMPIRE - Responsive Commission Invoices */
+
+#commissionInvoicesList {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+}
+
+@media (max-width: 768px) {
+
+    #commissionInvoicesList table {
+        display: block;
+        width: 100% !important;
+        min-width: 0 !important;
+        border: none;
+    }
+
+    #commissionInvoicesList thead {
+        display: none;
+    }
+
+    #commissionInvoicesList tbody {
+        display: block;
+        width: 100%;
+    }
+
+    #commissionInvoicesList tr {
+        display: block;
+        box-sizing: border-box;
+        width: 100%;
+        margin-bottom: 15px;
+        padding: 14px;
+        border: 1px solid #514321;
+        border-radius: 12px;
+        background: #15130f;
+    }
+
+    #commissionInvoicesList td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        width: 100% !important;
+        box-sizing: border-box;
+        padding: 11px 0 !important;
+        border: none;
+        border-bottom: 1px solid #292929;
+        text-align: right;
+        white-space: normal;
+        font-size: 13px;
+        overflow-wrap: anywhere;
+    }
+
+    #commissionInvoicesList td::before {
+        color: #999;
+        font-size: 12px;
+        font-weight: 600;
+        text-align: left;
+        flex-shrink: 0;
+    }
+
+    #commissionInvoicesList td:nth-child(1)::before {
+        content: "Invoice Month";
+    }
+
+    #commissionInvoicesList td:nth-child(2)::before {
+        content: "Commission";
+    }
+
+    #commissionInvoicesList td:nth-child(3)::before {
+        content: "Status";
+    }
+
+    #commissionInvoicesList td:nth-child(4)::before {
+        content: "Paid At";
+    }
+
+    #commissionInvoicesList td:nth-child(2) {
+        color: #ffcc33;
+        font-size: 17px;
+        font-weight: 700;
+    }
+
+    #commissionInvoicesList td:last-child {
+        display: block;
+        border: none;
+        padding: 14px 0 0 !important;
+    }
+
+    #commissionInvoicesList td:last-child > div {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px !important;
+        width: 100%;
+    }
+
+    #commissionInvoicesList td:last-child button {
+        width: 100% !important;
+        min-width: 0 !important;
+        box-sizing: border-box;
+        padding: 12px 5px !important;
+        margin: 0 !important;
+        font-size: 11px !important;
+        white-space: normal !important;
+        text-align: center;
+    }
+}
+
+@media (max-width: 340px) {
+    #commissionInvoicesList td:last-child > div {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
 </head>
 <body>
 
@@ -2192,63 +2307,166 @@ async function loadCommissionInvoices() {
       const tr = document.createElement("tr");
 
       const month = document.createElement("td");
-      month.textContent = String(invoice.invoice_month).slice(0, 7);
+      month.textContent =
+        String(invoice.invoice_month).slice(0, 7);
 
       const amount = document.createElement("td");
-      amount.textContent = "Rs " + number(invoice.commission_amount);
+      amount.textContent =
+        "Rs " + number(invoice.commission_amount);
 
       const status = document.createElement("td");
       status.textContent = invoice.status.toUpperCase();
+      status.style.fontWeight = "700";
+      status.style.color =
+        invoice.status === "paid" ? "#4ade80" : "#ffcc33";
 
       const paidAt = document.createElement("td");
       paidAt.textContent = invoice.paid_at
-        ? new Date(invoice.paid_at).toLocaleString("en-PK")
+        ? new Date(invoice.paid_at).toLocaleString("en-PK", {
+            timeZone: "Asia/Karachi"
+          })
         : "—";
 
       const action = document.createElement("td");
-// VIEW / PRINT COMMISSION INVOICE
-const invoiceBtn = document.createElement("button");
 
-invoiceBtn.type = "button";
-invoiceBtn.textContent = "🧾 View / Print";
-invoiceBtn.style.marginRight = "8px";
+      const actions = document.createElement("div");
+      actions.style.display = "flex";
+      actions.style.flexWrap = "wrap";
+      actions.style.gap = "7px";
+      actions.style.alignItems = "center";
 
-invoiceBtn.addEventListener("click", () => {
-  if (
-    typeof window.fhGenerateAssistantCommissionInvoice !== "function"
-  ) {
-    alert("Invoice generator not loaded.");
-    return;
-  }
+      action.appendChild(actions);
 
-  window.fhGenerateAssistantCommissionInvoice({
-    invoiceId: invoice.id,
-    invoiceMonth: String(invoice.invoice_month).slice(0, 7),
-    commissionAmount: invoice.commission_amount,
-    status: invoice.status,
-    paidAt: invoice.paid_at,
-    createdAt: invoice.created_at,
-    assistantName: $("assistantTitle").textContent,
-    poppoId: (
-      $("assistantDetails").textContent.match(/Poppo ID:\s*([^|]+)/)?.[1]
-      || ""
-    ).trim()
-  });
-});
-
-action.appendChild(invoiceBtn);
-      if (invoice.status === "unpaid") {
+      function createButton(text, color, background) {
         const btn = document.createElement("button");
-        btn.type = "button";
-        btn.textContent = "Mark as Paid";
 
-        btn.addEventListener("click", async () => {
+        btn.type = "button";
+        btn.textContent = text;
+
+        Object.assign(btn.style, {
+          padding: "9px 12px",
+          borderRadius: "7px",
+          border: `1px solid ${color}`,
+          background: background,
+          color: color,
+          fontSize: "12px",
+          fontWeight: "600",
+          cursor: "pointer",
+          whiteSpace: "nowrap",
+          margin: "0"
+        });
+
+        actions.appendChild(btn);
+
+        return btn;
+      }
+
+      function lockButtons(locked) {
+        actions.querySelectorAll("button").forEach(btn => {
+          btn.disabled = locked;
+          btn.style.opacity = locked ? "0.5" : "1";
+        });
+      }
+
+      // VIEW / PRINT INVOICE
+
+      const invoiceBtn = createButton(
+        "🧾 View / Print",
+        "#ffcc33",
+        "#211b0c"
+      );
+
+      invoiceBtn.addEventListener("click", () => {
+        if (
+          typeof window.fhGenerateAssistantCommissionInvoice
+          !== "function"
+        ) {
+          alert("Invoice generator not loaded.");
+          return;
+        }
+
+        window.fhGenerateAssistantCommissionInvoice({
+          invoiceId: invoice.id,
+          invoiceMonth:
+            String(invoice.invoice_month).slice(0, 7),
+          commissionAmount: invoice.commission_amount,
+          status: invoice.status,
+          paidAt: invoice.paid_at,
+          createdAt: invoice.created_at,
+          assistantName: $("assistantTitle").textContent,
+          poppoId: (
+            $("assistantDetails").textContent
+              .match(/Poppo ID:\s*([^|]+)/)?.[1] || ""
+          ).trim()
+        });
+      });
+
+      // UNPAID INVOICE ACTIONS
+
+      if (
+        invoice.status === "unpaid" &&
+        !invoice.paid_at
+      ) {
+
+        // REGENERATE INVOICE
+
+        const regenerateBtn = createButton(
+          "↻ Regenerate",
+          "#60a5fa",
+          "#101e30"
+        );
+
+        regenerateBtn.addEventListener("click", async () => {
           if (!confirm(
-            `Confirm Rs ${number(invoice.commission_amount)} ` +
-            `commission has actually been paid?`
+            `Regenerate commission invoice for ${
+              String(invoice.invoice_month).slice(0, 7)
+            }?\n\n` +
+            `Current amount: Rs ${
+              number(invoice.commission_amount)
+            }\n\n` +
+            "The invoice will be updated using actual monthly commission."
           )) return;
 
-          btn.disabled = true;
+          lockButtons(true);
+
+          try {
+            const result = await api(
+              "regenerate_commission_invoice",
+              {
+                invoice_month:
+                  String(invoice.invoice_month).slice(0, 10)
+              }
+            );
+
+            await loadCommissionInvoices();
+
+            alert(
+              result.message ||
+              "Invoice regenerated successfully."
+            );
+
+          } catch (error) {
+            alert(error.message);
+            lockButtons(false);
+          }
+        });
+
+        // MARK AS PAID
+
+        const paidBtn = createButton(
+          "✓ Mark as Paid",
+          "#4ade80",
+          "#102719"
+        );
+
+        paidBtn.addEventListener("click", async () => {
+          if (!confirm(
+            `Confirm Rs ${number(invoice.commission_amount)} ` +
+            "commission has actually been paid?\n\n" +
+            "Paid invoices cannot be regenerated or deleted."
+          )) return;
+
+          lockButtons(true);
 
           try {
             await api("mark_commission_paid", {
@@ -2256,15 +2474,65 @@ action.appendChild(invoiceBtn);
             });
 
             await loadCommissionInvoices();
+
           } catch (error) {
             alert(error.message);
-            btn.disabled = false;
+            lockButtons(false);
           }
         });
 
-        action.appendChild(btn);
-      } else {
-        action.appendChild(document.createTextNode("Paid"));
+        // DELETE UNPAID INVOICE
+
+        const deleteBtn = createButton(
+          "🗑 Delete",
+          "#ff6666",
+          "#301414"
+        );
+
+        deleteBtn.addEventListener("click", async () => {
+          if (!confirm(
+            `Delete commission invoice for ${
+              String(invoice.invoice_month).slice(0, 7)
+            }?\n\n` +
+            `Invoice amount: Rs ${
+              number(invoice.commission_amount)
+            }\n\n` +
+            "Only the invoice will be deleted. " +
+            "Actual sales and earned commission will remain safe."
+          )) return;
+
+          lockButtons(true);
+
+          try {
+            const result = await api(
+              "delete_commission_invoice",
+              {
+                invoice_id: Number(invoice.id)
+              }
+            );
+
+            await loadCommissionInvoices();
+
+            alert(
+              result.message ||
+              "Invoice deleted successfully."
+            );
+
+          } catch (error) {
+            alert(error.message);
+            lockButtons(false);
+          }
+        });
+
+      } else if (invoice.status === "paid") {
+
+        const locked = document.createElement("span");
+
+        locked.textContent = "🔒 Paid & Locked";
+        locked.style.color = "#4ade80";
+        locked.style.fontSize = "12px";
+
+        actions.appendChild(locked);
       }
 
       [month, amount, status, paidAt, action]
