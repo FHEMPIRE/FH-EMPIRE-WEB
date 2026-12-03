@@ -1,8 +1,8 @@
-
 "use strict";
 
 window.fhGenerateHostInvoice = function (data) {
-  const escapeHtml = value => String(value ?? "").replace(
+
+  const safe = value => String(value ?? "").replace(
     /[&<>"']/g,
     char => ({
       "&": "&amp;",
@@ -13,266 +13,402 @@ window.fhGenerateHostInvoice = function (data) {
     }[char])
   );
 
-  const rs = value => "Rs " + Number(value || 0).toLocaleString(
-    "en-US",
-    { minimumFractionDigits: 2, maximumFractionDigits: 2 }
-  );
+  const rs = value =>
+    "Rs " + (
+      Math.round(Number(value || 0) * 100) / 100
+    ).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
 
-  const safe = escapeHtml;
   const logoUrl = new URL(
     data.logo || "images/logo.png",
     window.location.href
   ).href;
-const giftRows = (data.gifts || [])
-  .slice()
-  .sort((a, b) => String(a.gift_date || "").localeCompare(String(b.gift_date || "")))
-  .map((g, i) => `
-    <tr>
-      <td>${i + 1}</td>
-      <td>${safe(String(g.gift_date || "").slice(0, 10))}</td>
-      <td class="num">${Number(g.received_points || 0).toLocaleString("en-US")}</td>
-      <td class="num">${rs(g.payable_pkr)}</td>
-    </tr>
-  `).join("");
-  const paymentRows = (data.payments || []).map((p, i) => `
-    <tr>
-      <td>${i + 1}</td>
-      <td>${safe(String(p.payment_date || "").slice(0, 10))}</td>
-      <td>${safe(p.notes || "—")}</td>
-      <td class="num">${rs(p.amount_pkr)}</td>
-    </tr>
-  `).join("");
+
+  const status = data.status || "UNPAID";
+
+  const statusColor =
+    status === "FULLY PAID" ? "#15803d" :
+    status === "UNPAID" ? "#b91c1c" :
+    "#a16207";
+
+  const issued = new Date().toLocaleDateString(
+    "en-GB",
+    { timeZone: "Asia/Karachi" }
+  );
+
+  const paymentRows = (data.payments || [])
+    .map((p, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td>${safe(String(p.payment_date || "").slice(0, 10))}</td>
+        <td class="num">${rs(p.amount_pkr)}</td>
+      </tr>
+    `).join("");
 
   const popup = window.open("", "_blank");
 
   if (!popup) {
-    alert("Please allow pop-ups to generate the invoice.");
+    alert("Please allow pop-ups.");
     return;
   }
 
   popup.document.open();
 
   popup.document.write(`
-    <!doctype html>
-    <html lang="en">
-    <head>
-      <meta charset="utf-8">
-      <title>FH EMPIRE Invoice - ${safe(data.poppoId)}</title>
-      <style>
-        * { box-sizing: border-box; }
-        body {
-          font-family: Arial, sans-serif;
-          background: #edf1f7;
-          color: #152238;
-          margin: 0;
-          padding: 30px;
-        }
-        .paper {
-          max-width: 850px;
-          margin: auto;
-          background: white;
-          padding: 38px;
-          border-top: 8px solid #cba74b;
-          box-shadow: 0 8px 30px #15223820;
-        }
-        .head {
-          display: flex;
-          align-items: center;
-          gap: 18px;
-          border-bottom: 2px solid #d7bd77;
-          padding-bottom: 20px;
-        }
-        .head img {
-          width: 74px;
-          height: 74px;
-          object-fit: contain;
-        }
-        .head h1 {
-          margin: 0;
-          color: #10254b;
-          font-size: 28px;
-        }
-        .head p { margin: 6px 0; color: #64748b; }
-        .tag {
-          margin-left: auto;
-          color: #b38b2d;
-          font-weight: bold;
-          letter-spacing: 2px;
-        }
-        .info {
-          display: flex;
-          justify-content: space-between;
-          gap: 20px;
-          margin: 25px 0;
-        }
-        .info p { margin: 7px 0; }
-        h2 {
-          font-size: 16px;
-          color: #10254b;
-          margin: 28px 0 10px;
-        }
-        table {
-          width: 100%;
-          border-collapse: collapse;
-          font-size: 13px;
-        }
-        th {
-          background: #10254b;
-          color: #fff;
-          text-align: left;
-          padding: 12px;
-        }
-        td {
-          padding: 12px;
-          border-bottom: 1px solid #e2e8f0;
-        }
-        .num { text-align: right; }
-        .total {
-          font-weight: bold;
-          background: #f7f1df;
-        }
-        .balance {
-          color: #b42336;
-          font-weight: bold;
-        }
-        .foot {
-          text-align: center;
-          margin-top: 36px;
-          color: #64748b;
-          font-size: 11px;
-        }
-        .actions {
-          text-align: center;
-          margin-bottom: 20px;
-        }
-        .actions button {
-          background: #10254b;
-          color: white;
-          border: 0;
-          padding: 12px 24px;
-          border-radius: 8px;
-          font-weight: bold;
-          cursor: pointer;
-        }
-        @media print {
-          body { background: white; padding: 0; }
-          .paper {
-            box-shadow: none;
-            max-width: none;
-            padding: 20px;
-          }
-          .actions { display: none; }
-        }
-      </style>
-    </head>
-    <body>
-      <div class="actions">
-        <button onclick="window.print()">Print / Save PDF</button>
-      </div>
-      <div class="paper">
-        <div class="head">
-          <img src="${safe(logoUrl)}" alt="FH EMPIRE Logo">
-          <div>
-            <h1>FH EMPIRE</h1>
-            <p>Host Settlement Statement</p>
-          </div>
-          <div class="tag">INVOICE</div>
-        </div>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 
-        <div class="info">
-          <div>
-            <p><strong>Host:</strong> ${safe(data.hostName)}</p>
-            <p><strong>Poppo ID:</strong> ${safe(data.poppoId)}</p>
-          </div>
-          <div>
-            <p><strong>Settlement Month:</strong> ${safe(data.month)}</p>
-            <p><strong>Issued:</strong> ${safe(new Date().toLocaleDateString("en-GB"))}</p>
-          </div>
-        </div>
+<title>FH EMPIRE - ${safe(data.poppoId)} - ${safe(data.month)}</title>
 
-        <h2>Settlement Summary</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Description</th>
-              <th class="num">Amount (PKR)</th>
-            </tr>
-          </thead>
-          <tbody>
- 
-<tr>
-  <td>Monthly Salary</td>
-  <td class="num">${rs(data.salary)}</td>
-</tr>
+<style>
+* {
+  box-sizing:border-box;
+}
 
-<tr>
-  <td>Host Deduction</td>
-  <td class="num">− ${rs(data.hostDeduction)}</td>
-</tr>
+body {
+  margin:0;
+  padding:24px;
+  font-family:Arial,sans-serif;
+  background:#eef1f5;
+  color:#17243b;
+}
 
-<tr>
-  <td>External Gifts</td>
-  <td class="num">${rs(data.externalGifts)}</td>
-</tr>
+.paper {
+  max-width:780px;
+  margin:auto;
+  padding:34px;
+  background:#fff;
+  border-top:7px solid #c6a34c;
+  box-shadow:0 5px 25px #00000015;
+}
 
-<tr>
-  <td>Other Settlement Amount</td>
-  <td class="num">${rs(data.otherAmount)}</td>
-</tr>
+.header {
+  display:flex;
+  align-items:center;
+  gap:15px;
+  padding-bottom:18px;
+  border-bottom:2px solid #c6a34c;
+}
 
-<tr class="total">
-  <td>Total Confirmed Payable</td>
-  <td class="num">${rs(data.totalPayable)}</td>
-</tr>
+.header img {
+  width:70px;
+  height:70px;
+  object-fit:contain;
+}
 
-<tr>
-  <td>Payments This Month</td>
-  <td class="num">${rs(data.totalPaid)}</td>
-</tr>
+.header h1 {
+  margin:0;
+  font-size:27px;
+  color:#10254b;
+}
 
-<tr class="total balance">
-  <td>All-Time Outstanding Balance</td>
-  <td class="num">${rs(data.allTimeRemaining)}</td>
-</tr>
+.header p {
+  margin:6px 0 0;
+  color:#64748b;
+  font-size:12px;
+  letter-spacing:1px;
+}
 
-          </tbody>
-        </table>
+.invoice-title {
+  margin:24px 0 16px;
+  font-size:21px;
+  color:#10254b;
+}
 
-<h2>External Gift Details</h2>
-<table>
-  <thead>
-    <tr>
-      <th>#</th>
-      <th>Gift Date</th>
-      <th class="num">Received Points</th>
-      <th class="num">Amount (PKR)</th>
-    </tr>
-  </thead>
-  <tbody>
-    ${giftRows || '<tr><td colspan="4">No external gifts recorded.</td></tr>'}
-  </tbody>
-</table>
+.info {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:12px;
+  padding:16px;
+  background:#f4f6fa;
+  border:1px solid #e2e8f0;
+  border-radius:7px;
+  font-size:13px;
+  overflow-wrap:anywhere;
+}
 
+.info span {
+  display:block;
+  color:#64748b;
+  font-size:11px;
+  margin-bottom:5px;
+}
 
-        <h2>Payment History</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>#</th><th>Date</th><th>Note</th>
-              <th class="num">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${paymentRows || '<tr><td colspan="4">No payments recorded.</td></tr>'}
-          </tbody>
-        </table>
+.status {
+  margin:20px 0;
+  border:2px solid ${statusColor};
+  color:${statusColor};
+  padding:12px;
+  text-align:center;
+  font-weight:800;
+  letter-spacing:1px;
+  border-radius:7px;
+}
 
-        <div class="foot">
-          FH EMPIRE • Settlement statement based on confirmed records
-        </div>
-      </div>
-    </body>
-    </html>
+h2 {
+  font-size:15px;
+  color:#10254b;
+  margin:22px 0 10px;
+}
+
+table {
+  width:100%;
+  border-collapse:collapse;
+  font-size:13px;
+}
+
+th {
+  padding:11px;
+  background:#10254b;
+  color:white;
+  text-align:left;
+}
+
+td {
+  padding:12px 10px;
+  border-bottom:1px solid #e2e8f0;
+}
+
+.num {
+  text-align:right;
+  white-space:nowrap;
+}
+
+.total {
+  background:#f8f1dd;
+  font-weight:800;
+}
+
+.paid {
+  color:#15803d;
+  font-weight:700;
+}
+
+.remaining {
+  font-weight:800;
+  color:${statusColor};
+}
+
+.footer {
+  margin-top:30px;
+  padding-top:15px;
+  border-top:1px solid #c6a34c;
+  text-align:center;
+  color:#64748b;
+  font-size:11px;
+  line-height:1.7;
+}
+
+.actions {
+  text-align:center;
+  margin-bottom:20px;
+}
+
+.actions button {
+  padding:12px 20px;
+  border:0;
+  border-radius:7px;
+  background:#10254b;
+  color:#fff;
+  cursor:pointer;
+  font-weight:700;
+}
+
+@media(max-width:600px) {
+  body {
+    padding:10px;
+  }
+
+  .paper {
+    padding:18px;
+  }
+
+  .header h1 {
+    font-size:22px;
+  }
+
+  .header img {
+    width:50px;
+    height:50px;
+  }
+
+  .info {
+    grid-template-columns:1fr;
+  }
+
+  table {
+    font-size:12px;
+  }
+
+  td,th {
+    padding:10px 6px;
+  }
+}
+
+@page {
+  size:A4;
+  margin:12mm;
+}
+
+@media print {
+  body {
+    background:#fff;
+    padding:0;
+  }
+
+  .paper {
+    max-width:none;
+    box-shadow:none;
+    padding:18px;
+  }
+
+  .actions {
+    display:none;
+  }
+
+  tr {
+    break-inside:avoid;
+  }
+
+  * {
+    -webkit-print-color-adjust:exact;
+    print-color-adjust:exact;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<div class="actions">
+  <button onclick="window.print()">
+    Print / Save PDF
+  </button>
+</div>
+
+<div class="paper">
+
+  <div class="header">
+    <img src="${safe(logoUrl)}" alt="FH EMPIRE">
+    <div>
+      <h1>FH EMPIRE</h1>
+      <p>HOST MANAGEMENT & SETTLEMENT</p>
+    </div>
+  </div>
+
+  <h2 class="invoice-title">
+    Monthly Settlement Invoice
+  </h2>
+
+  <div class="info">
+
+    <div>
+      <span>HOST NAME</span>
+      <strong>${safe(data.hostName)}</strong>
+    </div>
+
+    <div>
+      <span>POPPO ID</span>
+      <strong>${safe(data.poppoId)}</strong>
+    </div>
+
+    <div>
+      <span>SETTLEMENT MONTH</span>
+      <strong>${safe(data.monthLabel || data.month)}</strong>
+    </div>
+
+    <div>
+      <span>HOST TYPE</span>
+      <strong>${safe(data.hostType)}</strong>
+    </div>
+
+    <div>
+      <span>ISSUE DATE</span>
+      <strong>${safe(issued)}</strong>
+    </div>
+
+  </div>
+
+  <div class="status">
+    ${safe(status)}
+  </div>
+
+  <h2>Monthly Settlement Summary</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Description</th>
+        <th class="num">Amount (PKR)</th>
+      </tr>
+    </thead>
+
+    <tbody>
+
+      <tr>
+        <td>Gross Settlement</td>
+        <td class="num">${rs(data.grossPayable)}</td>
+      </tr>
+
+      <tr>
+        <td>Host Deduction</td>
+        <td class="num">${rs(-Number(data.hostDeduction || 0))}</td>
+      </tr>
+
+      <tr class="total">
+        <td>Total Payable</td>
+        <td class="num">${rs(data.totalPayable)}</td>
+      </tr>
+
+      <tr class="paid">
+        <td>Amount Paid</td>
+        <td class="num">${rs(data.totalPaid)}</td>
+      </tr>
+
+      <tr class="remaining">
+        <td>
+          ${data.remaining < 0 ? "Overpaid Amount" : "Remaining Balance"}
+        </td>
+        <td class="num">${rs(Math.abs(data.remaining || 0))}</td>
+      </tr>
+
+    </tbody>
+  </table>
+
+  <h2>Payment Details</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Actual Payment Date</th>
+        <th class="num">Amount (PKR)</th>
+      </tr>
+    </thead>
+
+    <tbody>
+      ${paymentRows || `
+        <tr>
+          <td colspan="3">No payments recorded.</td>
+        </tr>
+      `}
+    </tbody>
+  </table>
+
+  <div class="footer">
+    <strong>FH EMPIRE AGENCY</strong><br>
+    Thank you for working with us.<br>
+    fhempire.com
+  </div>
+
+</div>
+</body>
+</html>
   `);
 
   popup.document.close();

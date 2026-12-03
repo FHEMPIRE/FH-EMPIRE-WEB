@@ -934,7 +934,49 @@ async function fhSaveHostSettlementPayment(payment) {
 
   return response[0];
 }
+// FH EMPIRE — Atomic Monthly Settlement Payment
 
+async function fhPayHostMonth(payment) {
+  const hostId = String(payment.host_poppo_id || "").trim();
+  const month = String(payment.month || "");
+  const date = String(payment.payment_date || "");
+
+  const amount = payment.amount_pkr === null
+    ? null
+    : Number(payment.amount_pkr);
+
+  if (
+    !/^\d+$/.test(hostId) ||
+    !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+    (
+      amount !== null &&
+      (!Number.isFinite(amount) || amount <= 0)
+    )
+  ) {
+    throw new Error("Invalid monthly payment details.");
+  }
+
+  const response = await fhSendingRequest(
+    "rpc/fh_pay_host_month",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        p_host_poppo_id: hostId,
+        p_month: month + "-01",
+        p_amount_pkr: amount,
+        p_payment_date: date,
+        p_notes: String(payment.notes || "").trim() || null
+      })
+    }
+  );
+
+  if (!response || response.success !== true) {
+    throw new Error("Monthly payment could not be verified.");
+  }
+
+  return response;
+}
 
 // ==========================================
 // FH EMPIRE — EXTERNAL GIFTS (READ ONLY)
