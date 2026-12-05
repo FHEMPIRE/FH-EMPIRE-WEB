@@ -470,7 +470,14 @@ async function fhGetOrCreateRocketWeeklyRecord(
    ========================================== */
 
 // Save confirmed sending OR random receiving
-async function fhAddRocketTransaction(weeklyRecordId, type, amount, notes = "", requestId = null) {
+async function fhAddRocketTransaction(
+  weeklyRecordId,
+  type,
+  amount,
+  notes = "",
+  requestId = null,
+  customChargeRate = null
+) {
   if (!["sending", "random_receiving"].includes(type)) {
     throw new Error("Invalid transaction type.");
   }
@@ -500,9 +507,17 @@ async function fhAddRocketTransaction(weeklyRecordId, type, amount, notes = "", 
     throw new Error("Weekly record not found.");
   }
 
-  const chargeRate = Number(weeklyRows[0].charge_rate);
-  const sendingCharge =
-    type === "sending" ? (sendingCoins / 100000) * chargeRate : 0;
+ const chargeRate = customChargeRate === null
+  ? Number(weeklyRows[0].charge_rate)
+  : Number(customChargeRate);
+
+if (!Number.isFinite(chargeRate) || chargeRate < 0) {
+  throw new Error("Invalid sending charge rate.");
+}
+
+const sendingCharge = type === "sending"
+  ? Math.round((sendingCoins / 100000) * chargeRate * 100) / 100
+  : 0;
 
   const rows = await fhSendingRequest(
     "fh_rocket_transactions",
@@ -529,8 +544,11 @@ request_id: requestId
 
   return rows[0];
 }
-
-async function fhUpdateRocketSending(transactionId, newCoins) {
+async function fhUpdateRocketSending(
+  transactionId,
+  newCoins,
+  customChargeRate = null
+) {
   const coins = Number(newCoins);
 
   if (
@@ -550,7 +568,7 @@ async function fhUpdateRocketSending(transactionId, newCoins) {
   const existing = await fhSendingRequest(
     "fh_rocket_transactions?id=eq." +
       encodeURIComponent(transactionId) +
-      "&select=id,weekly_record_id,transaction_type,sending_coins",
+      "&select=id,weekly_record_id,transaction_type,sending_coins,sending_charge",
     { method: "GET" }
   );
 
@@ -561,29 +579,65 @@ async function fhUpdateRocketSending(transactionId, newCoins) {
     throw new Error("Sending transaction not found.");
   }
 
-  const weeklyRows = await fhSendingRequest(
-    "fh_rocket_weekly_records?id=eq." +
-      encodeURIComponent(existing[0].weekly_record_id) +
-      "&select=id,charge_rate",
+  const transaction = existing[0];
+
+  // Protect already adjusted weeks.
+  const adjustedWeeks = await fhSendingRequest(
+    "fh_host_payment_weeks?weekly_record_id=eq." +
+      encodeURIComponent(transaction.weekly_record_id) +
+      "&select=weekly_record_id&limit=1",
     { method: "GET" }
   );
 
-  if (weeklyRows.length !== 1) {
-    throw new Error("Weekly record not found.");
+  if (adjustedWeeks.length > 0) {
+    throw new Error(
+      "This week has already been adjusted in a withdrawal. Sending cannot be edited directly."
+    );
   }
 
-  const chargeRate = Number(weeklyRows[0].charge_rate);
+  // Preserve original transaction charge rate.
+  const originalCoins = Number(transaction.sending_coins);
+  const originalCharge = Number(transaction.sending_charge);
+
+  if (
+    !Number.isFinite(originalCoins) ||
+    originalCoins <= 0 ||
+    transaction.sending_charge == null ||
+    !Number.isFinite(originalCharge) ||
+    originalCharge < 0
+  ) {
+    throw new Error("Invalid original sending record.");
+  }
+
+  const originalChargeRate =
+    (originalCharge / originalCoins) * 100000;
+
+  if (
+    customChargeRate !== null &&
+    String(customChargeRate).trim() === ""
+  ) {
+    throw new Error("Sending charge rate is required.");
+  }
+
+  const chargeRate = customChargeRate === null
+    ? originalChargeRate
+    : Number(customChargeRate);
 
   if (!Number.isFinite(chargeRate) || chargeRate < 0) {
-    throw new Error("Invalid weekly charge rate.");
+    throw new Error("Invalid sending charge rate.");
   }
+
+  const sendingCharge =
+    Math.round((coins / 100000) * chargeRate * 100) / 100;
 
   const updated = await fhSendingRequest(
     "fh_rocket_transactions?id=eq." +
       encodeURIComponent(transactionId) +
       "&transaction_type=eq.sending" +
       "&sending_coins=eq." +
-      encodeURIComponent(existing[0].sending_coins),
+      encodeURIComponent(transaction.sending_coins) +
+      "&sending_charge=eq." +
+      encodeURIComponent(transaction.sending_charge),
     {
       method: "PATCH",
       headers: {
@@ -592,7 +646,7 @@ async function fhUpdateRocketSending(transactionId, newCoins) {
       body: JSON.stringify({
         sending_coins: coins,
         receiving_points: coins * 0.70,
-        sending_charge: (coins / 100000) * chargeRate
+        sending_charge: sendingCharge
       })
     }
   );

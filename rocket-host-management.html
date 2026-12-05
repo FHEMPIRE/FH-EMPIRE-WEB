@@ -641,7 +641,8 @@ async function fhSaveVerifiedHostTransaction(
   amount,
   notes,
   requestId,
-  selectedWeek = null
+  selectedWeek = null,
+  customChargeRate = null
 ) {
   if (!requestId) {
     throw new Error("Transaction request ID missing.");
@@ -673,13 +674,14 @@ async function fhSaveVerifiedHostTransaction(
   }
 
   try {
-    return await fhAddRocketTransaction(
-      record.id,
-      type,
-      amount,
-      notes,
-      requestId
-    );
+   return await fhAddRocketTransaction(
+  record.id,
+  type,
+  amount,
+  notes,
+  requestId,
+  customChargeRate
+);
   } catch (error) {
     try {
       const verified = await findExisting();
@@ -1047,15 +1049,21 @@ fhUpdateWithdrawalBtn.addEventListener("click", async () => {
     return;
   }
 
-  const confirmed = confirm(
-    "Confirm Withdrawal Update?\n\n" +
-    "Host: " + preview.hostId + "\n" +
-    "Received: $" + preview.receivedUSD + "\n" +
-    "Payable: Rs " + payable.toFixed(2) + "\n" +
-    "Paid: Rs " + paidAmount.toFixed(2) + "\n" +
-    "Remaining: Rs " + (payable - paidAmount).toFixed(2)
-  );
-
+ const confirmed = confirm(
+  "Confirm Withdrawal Update?\n\n" +
+  "Host: " + preview.hostId + "\n" +
+  "Received: $" + preview.receivedUSD.toFixed(2) + "\n" +
+  "Sending Receiving: -$" +
+    preview.receivingDeductionUSD.toFixed(2) + "\n" +
+  "Remaining USD: $" +
+    (preview.receivedUSD - preview.receivingDeductionUSD).toFixed(2) + "\n" +
+  "Exchange Rate: Rs 295/USD\n" +
+  "Sending Charges: Rs " +
+    preview.sendingChargesPKR.toFixed(2) + "\n\n" +
+  "Payable: Rs " + payable.toFixed(2) + "\n" +
+  "Paid: Rs " + paidAmount.toFixed(2) + "\n" +
+  "Remaining: Rs " + (payable - paidAmount).toFixed(2)
+);
   if (!confirmed) return;
 
   fhWithdrawalSaving = true;
@@ -1288,10 +1296,12 @@ fhCopyWithdrawalBtn.style.display = "block";
 
     const transactions = await fhLoadRocketTransactions(record.id);
 
-    const receivingUSD = transactions.reduce(
-      (sum, t) => sum + Number(t.receiving_points || 0) / 10000,
-      0
-    );
+   const receivingUSD = transactions
+  .filter(t => t.transaction_type === "sending")
+  .reduce(
+    (sum, t) => sum + Number(t.receiving_points || 0) / 10000,
+    0
+  );
 
    const alreadyAdjustedUSD = adjustedWeeks
   .filter(w => String(w.weekly_record_id) === String(record.id))
@@ -1394,13 +1404,20 @@ const totalReceivingPoints = transactions.reduce(
 
 totals.receivingUSD += totalReceivingPoints / 10000;
 
-    if (target > 0 && completed >= target) {
-      totals.targetCompleted++;
-    }
+    const receivingTargetPoints = Number(
+  record ? record.receiving_target : host.receivingTarget
+) * 10000;
 
-    if (completed === 0) {
-      totals.notStarted++;
-    }
+if (
+  receivingTargetPoints > 0 &&
+  totalReceivingPoints >= receivingTargetPoints
+) {
+  totals.targetCompleted++;
+}
+
+if (totalReceivingPoints === 0) {
+  totals.notStarted++;
+}
   }
 
   const fmt = value =>
@@ -3599,12 +3616,13 @@ if (withdrawalHostSelect) {
     }
 
     for (const host of hosts) {
-      /* FH EMPIRE — LIVE WEEKLY SENDING STATUS */
+  /* FH EMPIRE — LIVE WEEKLY TASK STATUS */
 let sendingStatus = "⚪ Not Started";
 let sendingStatusColor = "#aaa";
 
 try {
   const week = fhGetPoppoWeek();
+
   const weeklyRecord = await fhLoadRocketWeeklyRecord(
     host.id,
     week.start
@@ -3614,29 +3632,43 @@ try {
     ? await fhLoadRocketTransactions(weeklyRecord.id)
     : [];
 
-  const sendingCoins = transactions
-    .filter(t => t.transaction_type === "sending")
-    .reduce((sum, t) => sum + Number(t.sending_coins || 0), 0);
+  const totalReceivingPoints = transactions
+    .filter(t =>
+      t.transaction_type === "sending" ||
+      t.transaction_type === "random_receiving"
+    )
+    .reduce(
+      (sum, t) => sum + Number(t.receiving_points || 0),
+      0
+    );
 
-  const sendingTarget = Number(
+  const receivingTarget = Number(
     weeklyRecord
-      ? weeklyRecord.sending_target
-      : host.sendingTarget
-  );
+      ? weeklyRecord.receiving_target
+      : host.receivingTarget
+  ) * 10000;
 
-  if (sendingTarget > 0 && sendingCoins >= sendingTarget) {
-    sendingStatus = "✅ Sending Complete";
+  if (
+    receivingTarget > 0 &&
+    totalReceivingPoints >= receivingTarget
+  ) {
+    sendingStatus = "✅ Task Complete";
     sendingStatusColor = "#4ade80";
-  } else if (sendingCoins > 0) {
-    sendingStatus = "⏳ Sending Incomplete";
+
+  } else if (totalReceivingPoints > 0) {
+    sendingStatus = "⏳ Task Incomplete";
     sendingStatusColor = "#facc15";
   }
+
 } catch (error) {
-  console.error("Host sending status failed:", host.id, error);
-  sendingStatus = "⚠️ Sending Status Unavailable";
+  console.error("Host task status failed:", host.id, error);
+  sendingStatus = "⚠️ Task Status Unavailable";
   sendingStatusColor = "#ff7777";
-}/* FH EMPIRE — HOST PAYMENT STATUS */
-let paymentStatus = "⚪ No Payment Record";
+}
+
+/* FH EMPIRE — HOST PAYMENT STATUS */
+
+let paymentStatus = "⚪ Not Withdrawn";
 let paymentStatusColor = "#aaa";
 
 try {
@@ -3652,10 +3684,26 @@ try {
     )
   ]);
 
-  if (batches.length) {
-    const batchIds = new Set(batches.map(b => String(b.id)));
+  const currentWeek = fhGetPoppoWeek();
 
-    const payable = batches.reduce(
+const weekStart = new Date(
+  currentWeek.start + "T00:00:00+08:00"
+).getTime();
+
+const weekEnd = weekStart + (7 * 24 * 60 * 60 * 1000);
+
+const weeklyBatches = batches.filter(batch => {
+  const time = new Date(batch.created_at).getTime();
+
+  return time >= weekStart && time < weekEnd;
+});
+
+if (weeklyBatches.length) {
+    const batchIds = new Set(
+  weeklyBatches.map(b => String(b.id))
+);
+
+   const payable = weeklyBatches.reduce(
       (sum, b) => sum + Number(b.final_payable_pkr || 0), 0
     );
 
@@ -3664,13 +3712,13 @@ try {
       .reduce((sum, p) => sum + Number(p.amount_pkr || 0), 0);
 
     if (payable - paid < 0.01) {
-      paymentStatus = "✅ Paid";
+      paymentStatus = "✅ Withdrawn • Fully Paid";
       paymentStatusColor = "#4ade80";
     } else if (paid > 0) {
-      paymentStatus = "🟡 Partially Paid";
+      paymentStatus = "🟡 Withdrawn • Partially Paid";
       paymentStatusColor = "#facc15";
     } else {
-      paymentStatus = "🔴 Unpaid";
+      paymentStatus = "🔴 Withdrawn • Unpaid";
       paymentStatusColor = "#ff7777";
     }
   }
@@ -3776,7 +3824,12 @@ identity.append(
       const sendingButton = makeButton(
         "➤ Sending", "#352a0c", "#ffd700", "#80651d"
       );
-
+const updateHostSendingButton = makeButton(
+  "✎ Update Sending",
+  "#352a0c",
+  "#ffd700",
+  "#80651d"
+);
       const receivingButton = makeButton(
         "◉ Receiving", "#352a0c", "#ffd700", "#80651d"
       );
@@ -4135,7 +4188,20 @@ for (let i = 0; i < 12; i++) {
   let saving = false;
   let requestId = null;
   let saved = false;
-  let weeklyRate = null;
+let weeklyRate = null;
+
+const chargeInput = document.createElement("input");
+chargeInput.type = "number";
+chargeInput.min = "0";
+chargeInput.step = "0.01";
+chargeInput.value = String(host.chargeRate);
+chargeInput.placeholder = "Charges per 100K";
+
+const chargeLabel = document.createElement("label");
+chargeLabel.textContent = "Sending Charges (Rs / 100K)";
+chargeLabel.style.marginTop = "12px";
+
+chargeInput.addEventListener("input", updatePreview);
 
   const fmt = n => Number(n).toLocaleString("en-US", {
     maximumFractionDigits: 2
@@ -4154,10 +4220,7 @@ for (let i = 0; i < 12; i++) {
       return;
     }
 
-    const rate = weeklyRate === null
-      ? Number(host.chargeRate)
-      : weeklyRate;
-
+const rate = Number(chargeInput.value);
     const charges = coins / 100000 * rate;
 
     preview.replaceChildren();
@@ -4216,22 +4279,15 @@ for (let i = 0; i < 12; i++) {
         host.id,
         week.start
       );
-const currentWeek = fhGetPoppoWeek();
+weeklyRate = Number(chargeInput.value);
 
-if (week.start !== currentWeek.start && !existing) {
-  const confirmedRate = Number(host.chargeRate);
-
-  if (confirmedRate !== 200) {
-    throw new Error(
-      "Historical charge rate mismatch. Save blocked."
-    );
-  }
-
-  weeklyRate = confirmedRate;
+if (
+  chargeInput.value.trim() === "" ||
+  !Number.isFinite(weeklyRate) ||
+  weeklyRate < 0
+) {
+  throw new Error("Enter a valid sending charge rate.");
 }
-      weeklyRate = Number(
-        existing ? existing.charge_rate : host.chargeRate
-      );
 
       updatePreview();
 
@@ -4267,20 +4323,21 @@ await fhSaveVerifiedHostTransaction(
   host,
   "sending",
   coins,
- "Manual sending — outside optimizer",
-requestId,
-week
+  "Manual sending — outside optimizer",
+  requestId,
+  week,
+  weeklyRate
 );
-
 
       saved = true;
       message.textContent = "✓ Manual sending saved successfully!";
       message.style.color = "#4ade80";
       save.textContent = "✓ Saved";
 
-      details.hidden = true;
-      infoButton.setAttribute("aria-expanded", "false");
-      details.replaceChildren();
+   hideRocketPopup();
+popup.remove();
+
+await loadRocketEsportsPanel();
 
     } catch (error) {
       console.error("Manual sending error:", error);
@@ -4299,12 +4356,360 @@ week
     }
   });
 
- box.append(heading, receivingWeekSelect, input, preview, save, message);
+ box.append(
+  heading,
+  receivingWeekSelect,
+  input,
+  chargeLabel,
+  chargeInput,
+  preview,
+  save,
+  message
+);
   actions.insertAdjacentElement("afterend", box);
 });
 
 
+updateHostSendingButton.addEventListener("click", async () => {
+  const wasOpen = !!actions.parentElement.querySelector(
+    ".fh-host-update-sending"
+  );
 
+  fhCloseAllHostPanels();
+
+  actions.parentElement.querySelector(
+    ".fh-host-update-sending"
+  )?.remove();
+
+  if (wasOpen) return;
+
+  const box = document.createElement("div");
+  box.className = "fh-host-update-sending";
+
+  box.style.cssText =
+    "margin-top:12px;padding:15px;background:#101010;" +
+    "border:1px solid #80651d;border-radius:9px;";
+
+  const heading = document.createElement("strong");
+  heading.textContent = "✎ Update Sending — " + host.name;
+  heading.style.cssText =
+    "display:block;color:#ffd700;margin-bottom:12px;";
+
+  const weekSelect = document.createElement("select");
+
+  weekSelect.style.cssText =
+    "width:100%;padding:11px;margin-bottom:12px;" +
+    "background:#202020;color:#ffd700;" +
+    "border:1px solid #80651d;border-radius:7px;";
+
+  const currentWeek = fhGetPoppoWeek();
+
+  for (let i = 0; i < 12; i++) {
+    const startDate = new Date(
+      currentWeek.start + "T00:00:00Z"
+    );
+
+    startDate.setUTCDate(
+      startDate.getUTCDate() - i * 7
+    );
+
+    const endDate = new Date(startDate);
+    endDate.setUTCDate(endDate.getUTCDate() + 6);
+
+    const start = startDate.toISOString().slice(0, 10);
+    const end = endDate.toISOString().slice(0, 10);
+
+    const option = document.createElement("option");
+
+    option.value = start;
+    option.textContent =
+      (i === 0 ? "Current Week — " : "") +
+      start + " to " + end;
+
+    weekSelect.appendChild(option);
+  }
+
+  const updateSendingList = document.createElement("div");
+
+  updateSendingList.textContent =
+    "Select week to load sending records.";
+
+  box.append(
+    heading,
+    weekSelect,
+    updateSendingList
+  );
+
+  actions.insertAdjacentElement("afterend", box);
+  const loadSendingRecords = async () => {
+  updateSendingList.textContent =
+    "Loading sending records...";
+
+  weekSelect.disabled = true;
+
+  try {
+    const weekRecord = await fhLoadRocketWeeklyRecord(
+      host.id,
+      weekSelect.value
+    );
+
+    if (!weekRecord) {
+      updateSendingList.textContent =
+        "No sending records found for selected week.";
+      return;
+    }
+
+    const transactions = await fhLoadRocketTransactions(
+      weekRecord.id
+    );
+
+    const sendingRecords = transactions.filter(
+      t => t.transaction_type === "sending"
+    );
+
+    updateSendingList.replaceChildren();
+
+    if (sendingRecords.length === 0) {
+      updateSendingList.textContent =
+        "No sending transactions found.";
+      return;
+    }
+
+    const select = document.createElement("select");
+
+    select.style.cssText = weekSelect.style.cssText;
+
+    sendingRecords.forEach(t => {
+      const option = document.createElement("option");
+
+      option.value = t.id;
+
+      option.textContent =
+        Number(t.sending_coins).toLocaleString("en-US") +
+        " Coins | Charges: Rs " +
+        Number(t.sending_charge || 0).toLocaleString("en-US") +
+        " | " +
+        new Date(t.transaction_date).toLocaleString();
+
+      select.appendChild(option);
+    });
+
+    updateSendingList.appendChild(select);
+const coinsLabel = document.createElement("p");
+coinsLabel.textContent = "Sending Coins";
+
+const coinsInput = document.createElement("input");
+coinsInput.type = "text";
+coinsInput.inputMode = "numeric";
+coinsInput.style.cssText = weekSelect.style.cssText;
+
+const chargeLabel = document.createElement("p");
+chargeLabel.textContent = "Sending Charges (Rs / 100K)";
+
+const chargeInput = document.createElement("input");
+chargeInput.type = "number";
+chargeInput.min = "0";
+chargeInput.step = "0.01";
+chargeInput.style.cssText = weekSelect.style.cssText;
+
+const preview = document.createElement("div");
+preview.style.cssText =
+  "padding:12px;background:#151515;" +
+  "border:1px solid #80651d;border-radius:8px;" +
+  "font-size:13px;line-height:1.8;";
+
+const format = value =>
+  Number(value).toLocaleString("en-US", {
+    maximumFractionDigits: 2
+  });
+
+const refreshPreview = () => {
+  const coins = Number(
+    coinsInput.value.replace(/,/g, "")
+  );
+
+  const rate = Number(chargeInput.value);
+
+  if (
+    !Number.isSafeInteger(coins) ||
+    coins <= 0 ||
+    coins % 10000 !== 0 ||
+    chargeInput.value.trim() === "" ||
+    !Number.isFinite(rate) ||
+    rate < 0
+  ) {
+    preview.textContent =
+      "Enter valid sending coins and charges.";
+    return;
+  }
+
+  preview.innerHTML =
+    "Sending Coins: " + format(coins) + "<br>" +
+    "Receiving Points: " + format(coins * 0.70) + "<br>" +
+    "Receiving USD: $" + format(coins * 0.70 / 10000) + "<br>" +
+    "Sending Charges: Rs " +
+    format(coins / 100000 * rate) + "<br>" +
+    "Charge Rate: Rs " + format(rate) + " / 100K";
+};
+
+const refreshSelected = () => {
+  const selected = sendingRecords.find(
+    t => String(t.id) === select.value
+  );
+
+  if (!selected) return;
+
+  const oldCoins = Number(selected.sending_coins);
+  const oldCharges = Number(selected.sending_charge || 0);
+
+  coinsInput.value = format(oldCoins);
+
+  chargeInput.value = oldCoins > 0
+    ? Number((oldCharges / oldCoins * 100000).toFixed(6))
+    : 0;
+
+  refreshPreview();
+};
+
+coinsInput.addEventListener("input", () => {
+  const digits = coinsInput.value.replace(/\D/g, "");
+
+  coinsInput.value = digits
+    ? Number(digits).toLocaleString("en-US")
+    : "";
+
+  refreshPreview();
+});
+
+chargeInput.addEventListener("input", refreshPreview);
+
+select.addEventListener("change", refreshSelected);
+
+updateSendingList.append(
+  coinsLabel,
+  coinsInput,
+  chargeLabel,
+  chargeInput,
+  preview
+);
+
+refreshSelected();
+const saveUpdate = document.createElement("button");
+
+saveUpdate.type = "button";
+saveUpdate.textContent = "✓ Save Updated Sending";
+
+saveUpdate.style.cssText =
+  "width:100%;margin-top:12px;padding:12px;" +
+  "background:#ffd700;color:#111;" +
+  "border:0;border-radius:8px;" +
+  "font-weight:bold;cursor:pointer;";
+
+const updateMessage = document.createElement("p");
+
+updateMessage.style.cssText =
+  "font-size:13px;margin-top:10px;";
+
+updateSendingList.append(
+  saveUpdate,
+  updateMessage
+);
+saveUpdate.addEventListener("click", async () => {
+  const selected = sendingRecords.find(
+    t => String(t.id) === select.value
+  );
+
+  if (!selected) return;
+
+  const coins = Number(
+    coinsInput.value.replace(/,/g, "")
+  );
+
+  const rate = Number(chargeInput.value);
+
+  if (
+    !Number.isSafeInteger(coins) ||
+    coins <= 0 ||
+    coins % 10000 !== 0 ||
+    chargeInput.value.trim() === "" ||
+    !Number.isFinite(rate) ||
+    rate < 0
+  ) {
+    alert("Enter valid sending coins and charge rate.");
+    return;
+  }
+
+  const confirmed = confirm(
+    "Confirm Sending Update?\n\n" +
+    "Old Sending: " + format(selected.sending_coins) + "\n" +
+    "New Sending: " + format(coins) + "\n" +
+    "Old Charges: Rs " + format(selected.sending_charge) + "\n" +
+    "New Charges: Rs " + format(coins / 100000 * rate) + "\n" +
+    "Charge Rate: Rs " + format(rate) + " / 100K"
+  );
+
+  if (!confirmed) return;
+
+  saveUpdate.disabled = true;
+  weekSelect.disabled = true;
+  select.disabled = true;
+  coinsInput.disabled = true;
+  chargeInput.disabled = true;
+
+  saveUpdate.textContent = "Updating...";
+  updateMessage.textContent = "";
+
+  try {
+    await fhUpdateRocketSending(
+      selected.id,
+      coins,
+      rate
+    );
+  } catch (error) {
+    updateMessage.textContent = "✕ " + error.message;
+    updateMessage.style.color = "#ff5c5c";
+
+    saveUpdate.disabled = false;
+    weekSelect.disabled = false;
+    select.disabled = false;
+    coinsInput.disabled = false;
+    chargeInput.disabled = false;
+
+    saveUpdate.textContent = "✓ Save Updated Sending";
+    return;
+  }
+
+  saveUpdate.textContent = "✓ Updated";
+  updateMessage.textContent =
+    "✓ Sending updated successfully!";
+  updateMessage.style.color = "#4ade80";
+
+  try {
+    hideRocketPopup();
+    popup.remove();
+
+    await loadRocketEsportsPanel();
+  } catch (refreshError) {
+    console.error(
+      "Sending updated but refresh failed:",
+      refreshError
+    );
+
+    alert("Sending saved. Refresh page to view changes.");
+  }
+});
+  } catch (error) {
+    updateSendingList.textContent =
+      "Error: " + error.message;
+  } finally {
+    weekSelect.disabled = false;
+  }
+};
+
+weekSelect.addEventListener("change", loadSendingRecords);
+
+await loadSendingRecords();
+});
 
 
 /* FH EMPIRE — HOST RECEIVING MANAGEMENT */
@@ -4483,10 +4888,15 @@ requestId,
       message.style.color = "#4ade80";
       save.textContent = "✓ Saved";
 
-      // Reload weekly report next time Info is opened
-      details.hidden = true;
-      infoButton.setAttribute("aria-expanded", "false");
-      details.replaceChildren();
+      // Refresh host cards after successful receiving
+try {
+  hideRocketPopup();
+  popup.remove();
+
+  await loadRocketEsportsPanel();
+} catch (refreshError) {
+  console.error("Receiving saved but refresh failed:", refreshError);
+}
 
     } catch (error) {
       console.error("Receiving save error:", error);
@@ -4505,6 +4915,7 @@ requestId,
 
  box.append(heading, receivingWeekSelect, input, preview, save, message);
   actions.insertAdjacentElement("afterend", box);
+  
 });
 
 /* FH EMPIRE — COPY HOST FOR SENDER */
@@ -4555,13 +4966,17 @@ copySenderButton.addEventListener("click", async () => {
     alert("Copy failed: " + error.message);
   }
 });
-     actions.append(
+   actions.append(
   editButton,
   sendingButton,
+  updateHostSendingButton,
   receivingButton,
   copySenderButton,
   statusButton
-);// FH EMPIRE — Compact Rocket Host Card + Popup
+);
+
+// FH EMPIRE — Compact Rocket Host Card + Popup
+
 const popup = document.createElement("div");
 popup.style.cssText =
   "display:none;position:fixed;inset:0;z-index:99999;" +
@@ -4615,10 +5030,10 @@ card.style.cssText =
   "text-align:left;";
 
 // Show live sending status on compact host card
-sendingStatusLabel.remove();
-paymentStatusLabel.remove();
-
-identity.appendChild(sendingStatusLabel);
+identity.append(
+  sendingStatusLabel,
+  paymentStatusLabel
+);
 
 // Hide popup's report until info is clicked
 details.hidden = true;
@@ -5453,6 +5868,7 @@ saveReceivingButton.addEventListener("click", async () => {
       "✓ Random receiving saved successfully.";
     receivingStatus.style.color = "#22c55e";
     receivingInput.value = "";
+await loadRocketEsportsPanel();
 
     // Refresh suggestions after successful receiving save
     document.getElementById("rocketGenerateSuggestions").click();
@@ -5752,11 +6168,6 @@ updateSendingButton.addEventListener("click", async () => {
     });
 
     updateSendingList.appendChild(select);
-const newCoinsLabel = document.createElement("p");
-newCoinsLabel.textContent = "New Sending Coins:";
-newCoinsLabel.style.cssText =
-  "color:#ffd700;margin:12px 0 6px;";
-
 const newCoinsInput = document.createElement("input");
 newCoinsInput.type = "text";
 newCoinsInput.inputMode = "numeric";
@@ -5769,6 +6180,71 @@ newCoinsInput.style.cssText =
 const selectedInfo = document.createElement("p");
 selectedInfo.style.color = "#aaa";
 
+const chargeLabel = document.createElement("p");
+chargeLabel.textContent = "Sending Charges (Rs / 100K)";
+chargeLabel.style.color = "#ddd";
+
+const chargeInput = document.createElement("input");
+chargeInput.type = "number";
+chargeInput.min = "0";
+chargeInput.step = "0.01";
+chargeInput.style.cssText = newCoinsInput.style.cssText;
+
+const editPreview = document.createElement("div");
+editPreview.style.cssText =
+  "margin:12px 0;padding:12px;background:#151515;" +
+  "border:1px solid #80651d;border-radius:8px;" +
+  "font-size:13px;line-height:1.8;";
+
+const saveEdit = document.createElement("button");
+saveEdit.type = "button";
+saveEdit.textContent = "✓ Update Sending";
+saveEdit.style.cssText =
+  "width:100%;margin-top:10px;background:#ffd700;" +
+  "color:#111;padding:12px;border-radius:8px;";
+
+const editMessage = document.createElement("p");
+editMessage.style.fontSize = "13px";
+
+const format = value =>
+  Number(value).toLocaleString("en-US", {
+    maximumFractionDigits: 2
+  });
+
+const refreshPreview = () => {
+  const coins = Number(
+    newCoinsInput.value.replace(/,/g, "")
+  );
+
+  const rate = Number(chargeInput.value);
+
+  const valid =
+    Number.isSafeInteger(coins) &&
+    coins > 0 &&
+    coins % 10000 === 0 &&
+    chargeInput.value.trim() !== "" &&
+    Number.isFinite(rate) &&
+    rate >= 0;
+
+  saveEdit.disabled = !valid;
+
+  if (!valid) {
+    editPreview.textContent =
+      "Enter valid sending coins and charge rate.";
+    return;
+  }
+
+  const points = coins * 0.70;
+  const charges = (coins / 100000) * rate;
+
+  editPreview.innerHTML =
+    "Sending Coins: " + format(coins) + "<br>" +
+    "Receiving Points: " + format(points) + "<br>" +
+    "Receiving USD: $" + format(points / 10000) + "<br>" +
+    "Sending Charges: Rs " + format(charges) + "<br>" +
+    "Charge Rate: Rs " + format(rate) + " / 100K";
+};
+
 const refreshSelected = () => {
   const selected = sendingRecords.find(
     t => String(t.id) === select.value
@@ -5777,27 +6253,126 @@ const refreshSelected = () => {
   if (!selected) return;
 
   const oldCoins = Number(selected.sending_coins);
+  const oldCharges = Number(selected.sending_charge || 0);
+
+  const oldRate = oldCoins > 0
+    ? (oldCharges / oldCoins) * 100000
+    : 0;
 
   selectedInfo.textContent =
-    "Old Sending: " + oldCoins.toLocaleString("en-US") +
-    " coins";
+    "Old Sending: " + format(oldCoins) +
+    " coins | Old Charges: Rs " + format(oldCharges);
 
-  newCoinsInput.value = oldCoins.toLocaleString("en-US");
+  newCoinsInput.value = format(oldCoins);
+  chargeInput.value = Number(oldRate.toFixed(6));
+
+  editMessage.textContent = "";
+  refreshPreview();
 };
 
 newCoinsInput.addEventListener("input", () => {
   const digits = newCoinsInput.value.replace(/\D/g, "");
+
   newCoinsInput.value = digits
     ? Number(digits).toLocaleString("en-US")
     : "";
+
+  refreshPreview();
 });
 
+chargeInput.addEventListener("input", refreshPreview);
+
 select.addEventListener("change", refreshSelected);
+
+saveEdit.addEventListener("click", async () => {
+  if (saveEdit.disabled) return;
+
+  const selected = sendingRecords.find(
+    t => String(t.id) === select.value
+  );
+
+  if (!selected) return;
+
+  const coins = Number(
+    newCoinsInput.value.replace(/,/g, "")
+  );
+
+  const rate = Number(chargeInput.value);
+
+  if (
+    !Number.isSafeInteger(coins) ||
+    coins <= 0 ||
+    coins % 10000 !== 0 ||
+    chargeInput.value.trim() === "" ||
+    !Number.isFinite(rate) ||
+    rate < 0
+  ) {
+    alert("Enter valid sending coins and charges.");
+    return;
+  }
+
+  const confirmed = confirm(
+    "Confirm Sending Update?\n\n" +
+    "Old Sending: " + format(selected.sending_coins) + "\n" +
+    "New Sending: " + format(coins) + "\n" +
+    "Charge Rate: Rs " + format(rate) + " / 100K\n" +
+    "New Charges: Rs " +
+    format((coins / 100000) * rate)
+  );
+
+  if (!confirmed) return;
+
+  saveEdit.disabled = true;
+  select.disabled = true;
+  newCoinsInput.disabled = true;
+  chargeInput.disabled = true;
+
+  saveEdit.textContent = "Updating...";
+  editMessage.textContent = "";
+
+  try {
+    await fhUpdateRocketSending(
+      selected.id,
+      coins,
+      rate
+    );
+  } catch (error) {
+    editMessage.textContent = "✕ " + error.message;
+    editMessage.style.color = "#ff5c5c";
+
+    select.disabled = false;
+    newCoinsInput.disabled = false;
+    chargeInput.disabled = false;
+    saveEdit.textContent = "✓ Update Sending";
+
+    refreshPreview();
+    return;
+  }
+
+  saveEdit.textContent = "✓ Updated";
+  editMessage.textContent =
+    "✓ Sending updated successfully!";
+  editMessage.style.color = "#4ade80";
+
+  try {
+    await loadRocketEsportsPanel();
+  } catch (refreshError) {
+    console.error("Sending updated but refresh failed:", refreshError);
+
+    editMessage.textContent =
+      "✓ Sending updated. Refresh page to view changes.";
+  }
+});
 
 updateSendingList.append(
   selectedInfo,
   newCoinsLabel,
-  newCoinsInput
+  newCoinsInput,
+  chargeLabel,
+  chargeInput,
+  editPreview,
+  saveEdit,
+  editMessage
 );
 
 refreshSelected();
