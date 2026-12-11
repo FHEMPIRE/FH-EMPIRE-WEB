@@ -1178,21 +1178,28 @@ th{color:var(--gold)}
   </div>
 
   <div class="grid" style="margin-top:18px">
-    <div class="stat">
-      <small>Total Commission Invoiced</small>
-      <strong id="totalCommissionInvoiced">—</strong>
-    </div>
 
-    <div class="stat">
-      <small>Commission Paid</small>
-      <strong id="totalCommissionPaid">—</strong>
-    </div>
-
-    <div class="stat">
-      <small>Commission Payable</small>
-      <strong id="totalCommissionPayable">—</strong>
-    </div>
+  <div class="stat">
+    <small>Total Commission Earned</small>
+    <strong id="totalCommissionInvoiced">—</strong>
   </div>
+
+  <div class="stat">
+    <small>Commission Paid</small>
+    <strong id="totalCommissionPaid" style="color:#4ade80">—</strong>
+  </div>
+
+  <div class="stat">
+    <small>Current Month Commission</small>
+    <strong id="currentMonthCommission">—</strong>
+  </div>
+
+  <div class="stat">
+    <small>Total Unpaid Commission</small>
+    <strong id="totalCommissionPayable" style="color:#fb923c">—</strong>
+  </div>
+
+</div>
 
   <div
     id="commissionInvoicesList"
@@ -2269,14 +2276,66 @@ async function loadCommissionInvoices() {
     const invoices = result.invoices || [];
     const summary = result.summary || {};
 
-    $("totalCommissionInvoiced").textContent =
-      "Rs " + number(summary.total_invoiced);
+   // FH EMPIRE — Live Commission Summary
 
-    $("totalCommissionPaid").textContent =
-      "Rs " + number(summary.total_paid);
+const salesResult = await api("get_sales_history", {
+  from_date: null,
+  to_date: null
+});
 
-    $("totalCommissionPayable").textContent =
-      "Rs " + number(summary.total_payable);
+const salesSummary = salesResult.summary || {};
+const salesRecords = salesResult.records || [];
+
+const currentMonth = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Karachi",
+  year: "numeric",
+  month: "2-digit"
+});
+
+const getMonthKey = date => {
+  const parts = currentMonth.formatToParts(date);
+  const year = parts.find(p => p.type === "year").value;
+  const month = parts.find(p => p.type === "month").value;
+  return year + "-" + month;
+};
+
+const monthKey = getMonthKey(new Date());
+
+const totalEarned = Number(
+  salesSummary.total_commission || 0
+);
+
+const totalPaid = Number(summary.total_paid || 0);
+
+const monthCommission = salesRecords.reduce((sum, sale) => {
+  const date = new Date(sale.completed_at);
+
+  if (
+    Number.isNaN(date.getTime()) ||
+    getMonthKey(date) !== monthKey
+  ) {
+    return sum;
+  }
+
+  return sum + Number(sale.commission_amount || 0);
+}, 0);
+
+const totalUnpaid = Math.max(
+  0,
+  Math.round((totalEarned - totalPaid) * 100) / 100
+);
+
+$("totalCommissionInvoiced").textContent =
+  "Rs " + number(totalEarned);
+
+$("totalCommissionPaid").textContent =
+  "Rs " + number(totalPaid);
+
+$("currentMonthCommission").textContent =
+  "Rs " + number(monthCommission);
+
+$("totalCommissionPayable").textContent =
+  "Rs " + number(totalUnpaid);
 
     list.replaceChildren();
 
