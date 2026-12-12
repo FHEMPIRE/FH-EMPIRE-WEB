@@ -1,0 +1,804 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Self Sending Management | FH EMPIRE</title>
+
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    body {
+      margin: 0;
+      background: #090909;
+      color: #f5f5f5;
+      font-family: Arial, sans-serif;
+    }
+
+    header {
+      padding: 22px 16px;
+      text-align: center;
+      background: #141414;
+      border-bottom: 1px solid #80651d;
+    }
+
+    header img {
+      width: 75px;
+      height: 75px;
+      object-fit: contain;
+    }
+
+    h1 {
+      color: #ffd700;
+      font-size: 25px;
+      margin: 12px 0 8px;
+    }
+
+    h2 {
+      color: #ffd700;
+      font-size: 19px;
+      margin: 0 0 15px;
+    }
+
+    main {
+      max-width: 1200px;
+      margin: 24px auto;
+      padding: 0 15px;
+    }
+
+    .back-btn {
+      display: block;
+      width: fit-content;
+      padding: 10px 15px;
+      border: 1px solid #80651d;
+      border-radius: 8px;
+      color: #ffd700;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: bold;
+    }
+
+    .panel {
+      background: #171717;
+      border: 1px solid #393939;
+      border-radius: 14px;
+      padding: 22px;
+      margin-bottom: 20px;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns:
+        repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+    }
+
+    .stat {
+      background: #222;
+      border: 1px solid #393939;
+      border-radius: 10px;
+      padding: 18px;
+    }
+
+    .stat span {
+      display: block;
+      color: #aaa;
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+
+    .stat strong {
+      font-size: 23px;
+      color: #ffd700;
+      overflow-wrap: anywhere;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns:
+        repeat(auto-fit, minmax(220px, 1fr));
+      gap: 15px;
+    }
+
+    label {
+      display: block;
+      color: #ccc;
+      font-size: 13px;
+      margin-bottom: 7px;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 12px;
+      background: #101010;
+      border: 1px solid #444;
+      border-radius: 8px;
+      color: #fff;
+      font-size: 15px;
+      font-family: inherit;
+      color-scheme: dark;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: 1px solid #ffd700;
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 75px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 8px;
+      padding: 12px 18px;
+      background: #d4af37;
+      color: #111;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #ffd700;
+    }
+
+    button:disabled {
+      opacity: .45;
+      cursor: not-allowed;
+    }
+
+    .secondary {
+      background: #252525;
+      color: #ddd;
+      border: 1px solid #444;
+    }
+
+    .secondary:hover {
+      background: #333;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .muted {
+      color: #aaa;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .green { color: #22c55e !important; }
+    .red { color: #ff6262 !important; }
+    .gold { color: #ffd700 !important; }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin-top: 18px;
+      border: 1px solid #393939;
+      border-radius: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      white-space: nowrap;
+      font-size: 13px;
+    }
+
+    th, td {
+      padding: 14px 12px;
+      text-align: left;
+      border-bottom: 1px solid #333;
+    }
+
+    th {
+      color: #ffd700;
+      background: #202020;
+    }
+
+    .calculation {
+      background: #101010;
+      border: 1px solid #80651d;
+      border-radius: 12px;
+      padding: 18px;
+      margin-top: 18px;
+    }
+
+    .calc-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 15px;
+      padding: 11px 0;
+      border-bottom: 1px solid #292929;
+      font-size: 14px;
+    }
+
+    .calc-row span {
+      color: #aaa;
+    }
+
+    .payable-box {
+      text-align: center;
+      padding: 20px;
+      margin-top: 15px;
+      background: #161616;
+      border: 1px solid #444;
+      border-radius: 10px;
+    }
+
+    .payable-box strong {
+      display: block;
+      font-size: 30px;
+      margin-top: 10px;
+      color: #22c55e;
+    }
+
+    dialog {
+      width: min(720px, 95vw);
+      max-height: 90vh;
+      overflow-y: auto;
+      background: #171717;
+      color: #fff;
+      border: 1px solid #80651d;
+      border-radius: 15px;
+      padding: 22px;
+    }
+
+    dialog::backdrop {
+      background: rgba(0,0,0,.8);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .modal-header h2 {
+      margin: 0;
+    }
+
+    .close-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #252525;
+      color: #bbb;
+      border: 1px solid #444;
+      font-size: 22px;
+      padding: 0;
+      flex-shrink: 0;
+    }
+
+    .close-btn:hover {
+      background: #8b2020;
+      color: white;
+    }
+
+    footer {
+      padding: 20px;
+      text-align: center;
+      color: #777;
+      font-size: 12px;
+    }
+
+    @media (max-width: 600px) {
+      h1 { font-size: 21px; }
+      .panel { padding: 15px; }
+
+      .stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .stat { padding: 13px; }
+      .stat strong { font-size: 18px; }
+      .form-grid { grid-template-columns: 1fr; }
+      .actions button { flex: 1; }
+      dialog { padding: 15px; }
+      .calc-row { font-size: 12px; }
+    }
+  </style>
+</head>
+
+<body>
+
+<header>
+  <a href="rocket-host-management.html"
+     class="back-btn">
+    ← Rocket Host Management
+  </a>
+
+  <img src="images/logo.png" alt="FH EMPIRE">
+
+  <h1>FH EMPIRE — SELF SENDING</h1>
+
+  <p class="muted">
+    Rocket & Esports Self Sending Management
+  </p>
+</header>
+
+<main>
+
+  <p id="ssPageStatus" class="muted">
+    Verifying admin session...
+  </p>
+
+  <div id="ssApplication" hidden>
+
+    <!-- DASHBOARD -->
+
+    <section class="panel">
+
+      <h2>Self Sending Dashboard</h2>
+
+      <p class="muted" id="ssCurrentWeek"></p>
+
+      <div class="stats">
+
+        <div class="stat">
+          <span>Current Week Hosts</span>
+          <strong id="ssTotalHosts">0</strong>
+        </div>
+
+        <div class="stat">
+          <span>Current Week Sending</span>
+          <strong id="ssTotalSending">0</strong>
+        </div>
+
+        <div class="stat">
+          <span>Pending Withdrawals</span>
+          <strong id="ssPendingWithdrawals">0</strong>
+        </div>
+
+        <div class="stat">
+          <span>Recovered Coins</span>
+          <strong id="ssRecoveredCoins">0</strong>
+        </div>
+
+        <div class="stat">
+          <span>Total Host Payable</span>
+          <strong id="ssTotalPayable">Rs 0</strong>
+        </div>
+
+        <div class="stat">
+          <span>Total Paid</span>
+          <strong id="ssTotalPaid" class="green">Rs 0</strong>
+        </div>
+
+        <div class="stat">
+          <span>Remaining Payments</span>
+          <strong id="ssRemainingPayments" class="red">Rs 0</strong>
+        </div>
+
+        <div class="stat">
+          <span>Recovery Shortfall</span>
+          <strong id="ssShortfall" class="red">0</strong>
+        </div>
+
+      </div>
+
+      <p class="muted">
+        Sending cards show the current Poppo week.
+        Withdrawal and payment totals show all-time records.
+      </p>
+
+    </section>
+
+    <!-- ADD SELF SENDING -->
+
+    <section class="panel">
+
+      <h2>Add Self Sending</h2>
+
+      <p class="muted">
+        Record actual FH EMPIRE coins sent to a registered host.
+        Sending charges are not applicable.
+      </p>
+
+      <form id="ssSendingForm">
+
+        <div class="form-grid">
+
+          <div>
+            <label for="ssHost">Select Host</label>
+            <select id="ssHost" required>
+              <option value="">Select Host</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="ssWeek">Poppo Week Start</label>
+            <input id="ssWeek" type="date" required>
+            <p id="ssWeekInfo" class="muted"></p>
+          </div>
+
+          <div>
+            <label for="ssSendingAmount">
+              Total Self Sending Coins
+            </label>
+
+            <input id="ssSendingAmount"
+                   type="number"
+                   min="1"
+                   step="1"
+                   placeholder="720000"
+                   required>
+          </div>
+
+          <div>
+            <label for="ssExpectedReceiving">
+              Expected Receiving Points
+            </label>
+
+            <input id="ssExpectedReceiving"
+                   value="0"
+                   readonly>
+          </div>
+
+        </div>
+
+        <div style="margin-top:15px">
+          <label for="ssSendingNotes">Notes (Optional)</label>
+          <textarea id="ssSendingNotes"></textarea>
+        </div>
+
+        <p id="ssSendingInfo" class="muted"></p>
+
+        <div class="actions">
+
+          <button type="submit" id="ssSaveSending">
+            Save Self Sending
+          </button>
+
+          <button type="button"
+                  class="secondary"
+                  id="ssResetSending">
+            Reset
+          </button>
+
+        </div>
+
+        <p id="ssSendingStatus" class="muted"></p>
+
+      </form>
+
+    </section>
+
+    <!-- HISTORY -->
+
+    <section class="panel">
+
+      <h2>Self Sending & Settlement History</h2>
+
+      <div class="form-grid">
+
+        <div>
+          <label for="ssSearch">Search Host</label>
+          <input id="ssSearch"
+                 placeholder="Host name or Poppo ID">
+        </div>
+
+        <div>
+          <label for="ssFilterWeek">Filter Week</label>
+          <select id="ssFilterWeek">
+            <option value="">All Weeks</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="ssFilterStatus">Payment Status</label>
+          <select id="ssFilterStatus">
+            <option value="">All Statuses</option>
+            <option value="pending">Withdrawal Pending</option>
+            <option value="unpaid">Unpaid</option>
+            <option value="partial">Partially Paid</option>
+            <option value="paid">Fully Paid</option>
+            <option value="no_payment">No Payment Due</option>
+            <option value="shortfall">Recovery Shortfall</option>
+          </select>
+        </div>
+
+      </div>
+
+      <div class="actions">
+
+        <button type="button"
+                class="secondary"
+                id="ssRefresh">
+          Refresh Records
+        </button>
+
+        <button type="button"
+                class="secondary"
+                id="ssClearFilters">
+          Clear Filters
+        </button>
+
+      </div>
+
+      <p id="ssRecordCount" class="muted"></p>
+
+      <div class="table-wrap">
+
+        <table>
+          <thead>
+            <tr>
+              <th>Host</th>
+              <th>Week</th>
+              <th>Self Sending</th>
+              <th>Received USD</th>
+              <th>Recovered Coins</th>
+              <th>Payable</th>
+              <th>Paid</th>
+              <th>Remaining</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+
+          <tbody id="ssHistoryBody">
+            <tr>
+              <td colspan="10">Loading records...</td>
+            </tr>
+          </tbody>
+        </table>
+
+      </div>
+
+    </section>
+
+  </div>
+
+</main>
+
+<!-- WITHDRAWAL SETTLEMENT POPUP -->
+
+<dialog id="ssWithdrawalModal">
+
+  <div class="modal-header">
+
+    <h2>Withdrawal Settlement</h2>
+
+    <button type="button"
+            class="close-btn"
+            id="ssCloseWithdrawal"
+            aria-label="Close">×</button>
+
+  </div>
+
+  <p id="ssWithdrawalHostInfo" class="muted"></p>
+
+  <form id="ssWithdrawalForm">
+
+    <div class="form-grid">
+
+      <div>
+        <label for="ssWithdrawalSending">Self Sending</label>
+        <input id="ssWithdrawalSending" readonly>
+      </div>
+
+      <div>
+        <label for="ssReceivedUSD">
+          Actual Received USD (After Fee)
+        </label>
+
+        <input id="ssReceivedUSD"
+               type="number"
+               min="0"
+               step="0.01"
+               required>
+      </div>
+
+      <div>
+        <label for="ssExchangeRate">USD to PKR Rate</label>
+
+        <input id="ssExchangeRate"
+               type="number"
+               min="0.01"
+               step="0.01"
+               value="295"
+               required>
+      </div>
+
+      <div>
+        <label for="ssWithdrawalDate">Withdrawal Date</label>
+        <input id="ssWithdrawalDate" type="date" required>
+      </div>
+
+    </div>
+
+    <div id="ssCalculation" class="calculation">
+
+      <div class="calc-row">
+        <span>Host Sending Receiving</span>
+        <strong id="ssCalcReceiving">$0.00</strong>
+      </div>
+
+      <div class="calc-row">
+        <span>Agency Commission (20%)</span>
+        <strong id="ssCalcAgency">$0.00</strong>
+      </div>
+
+      <div class="calc-row">
+        <span>Total Recovered USD</span>
+        <strong id="ssCalcTotalUSD">$0.00</strong>
+      </div>
+
+      <div class="calc-row">
+        <span>Total Recovered Coins</span>
+        <strong id="ssCalcCoins">0</strong>
+      </div>
+
+      <div class="calc-row">
+        <span>Original Coins Recovery</span>
+        <strong id="ssCalcOriginal">0</strong>
+      </div>
+
+      <div class="calc-row">
+        <span>Extra Coins</span>
+        <strong id="ssCalcExtra">0</strong>
+      </div>
+
+      <div class="calc-row">
+        <span>Remaining USD</span>
+        <strong id="ssCalcRemainingUSD">$0.00</strong>
+      </div>
+
+      <div class="calc-row">
+        <span>Recovery Shortfall</span>
+        <strong id="ssCalcShortfall" class="red">0</strong>
+      </div>
+
+      <div class="payable-box">
+        <span class="muted">FINAL HOST PAYABLE</span>
+        <strong id="ssCalcPayable">Rs 0.00</strong>
+      </div>
+
+    </div>
+
+    <div style="margin-top:15px">
+      <label for="ssWithdrawalNotes">Notes (Optional)</label>
+      <textarea id="ssWithdrawalNotes"></textarea>
+    </div>
+
+    <div class="actions">
+      <button type="submit" id="ssSaveWithdrawal">
+        Save Withdrawal Settlement
+      </button>
+    </div>
+
+    <p id="ssWithdrawalStatus" class="muted"></p>
+
+  </form>
+
+</dialog>
+
+<!-- PAYMENT MANAGEMENT POPUP -->
+
+<dialog id="ssPaymentModal">
+
+  <div class="modal-header">
+
+    <h2>Host Payment Management</h2>
+
+    <button type="button"
+            class="close-btn"
+            id="ssClosePayment"
+            aria-label="Close">×</button>
+
+  </div>
+
+  <p id="ssPaymentHostInfo" class="muted"></p>
+
+  <div class="stats">
+
+    <div class="stat">
+      <span>Total Payable</span>
+      <strong id="ssPaymentPayable">Rs 0</strong>
+    </div>
+
+    <div class="stat">
+      <span>Total Paid</span>
+      <strong id="ssPaymentPaid" class="green">Rs 0</strong>
+    </div>
+
+    <div class="stat">
+      <span>Remaining</span>
+      <strong id="ssPaymentRemaining" class="red">Rs 0</strong>
+    </div>
+
+  </div>
+
+  <form id="ssPaymentForm" style="margin-top:18px">
+
+    <div class="form-grid">
+
+      <div>
+        <label for="ssPaymentAmount">Payment Amount (PKR)</label>
+
+        <input id="ssPaymentAmount"
+               type="number"
+               min="0.01"
+               step="0.01"
+               required>
+      </div>
+
+      <div>
+        <label for="ssPaymentDate">Payment Date</label>
+        <input id="ssPaymentDate" type="date" required>
+      </div>
+
+    </div>
+
+    <div style="margin-top:15px">
+      <label for="ssPaymentNotes">Notes (Optional)</label>
+      <textarea id="ssPaymentNotes"></textarea>
+    </div>
+
+    <div class="actions">
+
+      <button type="submit" id="ssSavePayment">
+        Add Partial Payment
+      </button>
+
+      <button type="button" id="ssMarkPaid">
+        Mark as Fully Paid
+      </button>
+
+    </div>
+
+  </form>
+
+  <p id="ssPaymentStatus" class="muted"></p>
+
+  <h2 style="margin-top:22px">Payment History</h2>
+
+  <div class="table-wrap">
+
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Amount</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+
+      <tbody id="ssPaymentHistory"></tbody>
+    </table>
+
+  </div>
+
+  <div class="actions">
+
+    <button type="button" id="ssCopyMessage">
+      Copy WhatsApp Message
+    </button>
+
+    <button type="button"
+            class="secondary"
+            id="ssPrintInvoice">
+      View / Print Invoice
+    </button>
+
+  </div>
+
+</dialog>
+
+<footer>
+  FH EMPIRE AGENCY · Self Sending Management
+</footer>
+
+<script src="sending-supabase.js"></script>
+<script src="rocket-self-sending.js"></script>
+
+</body>
+</html>
