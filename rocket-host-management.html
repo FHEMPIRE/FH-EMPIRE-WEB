@@ -3925,67 +3925,158 @@ try {
   sendingStatusColor = "#ff7777";
 }
 
-/* FH EMPIRE — HOST PAYMENT STATUS */
+
+/* FH EMPIRE - HOST PAYMENT STATUS */
 
 let paymentStatus = "⚪ Not Withdrawn";
 let paymentStatusColor = "#aaa";
 
 try {
-  const [batches, payments] = await Promise.all([
-    fhSendingRequest(
-      "fh_host_payment_batches?poppo_id=eq." +
-      encodeURIComponent(host.id) + "&select=*",
-      { method: "GET" }
-    ),
-    fhSendingRequest(
-      "fh_host_payments?select=*&limit=1000",
-      { method: "GET" }
-    )
-  ]);
 
   const currentWeek = fhGetPoppoWeek();
 
-const weekStart = new Date(
-  currentWeek.start + "T00:00:00+08:00"
-).getTime();
+  const weeklyRecords = await fhSendingRequest(
+    "fh_rocket_weekly_records?poppo_id=eq." +
+    encodeURIComponent(host.id) +
+    "&week_start=eq." +
+    encodeURIComponent(currentWeek.start) +
+    "&select=id",
+    { method: "GET" }
+  );
 
-const weekEnd = weekStart + (7 * 24 * 60 * 60 * 1000);
+  async function loadStatusRows(path) {
 
-const weeklyBatches = batches.filter(batch => {
-  const time = new Date(batch.created_at).getTime();
+    const all = [];
+    const pageSize = 500;
+    let offset = 0;
 
-  return time >= weekStart && time < weekEnd;
-});
+    while (true) {
 
-if (weeklyBatches.length) {
-    const batchIds = new Set(
-  weeklyBatches.map(b => String(b.id))
-);
+      const rows = await fhSendingRequest(
+        path +
+        "&order=id.asc" +
+        "&limit=" + pageSize +
+        "&offset=" + offset,
+        { method: "GET" }
+      );
 
-   const payable = weeklyBatches.reduce(
-      (sum, b) => sum + Number(b.final_payable_pkr || 0), 0
+      if (!Array.isArray(rows)) {
+        throw new Error("Invalid payment records");
+      }
+
+      all.push(...rows);
+
+      if (rows.length < pageSize) break;
+
+      offset += rows.length;
+
+    }
+
+    return all;
+  }
+
+  if (weeklyRecords.length > 0) {
+
+    const weekIds = weeklyRecords.map(
+      row => row.id
+    ).join(",");
+
+    const linkedWeeks = await loadStatusRows(
+      "fh_host_payment_weeks?weekly_record_id=in.(" +
+      weekIds +
+      ")&select=id,batch_id"
     );
 
-    const paid = payments
-      .filter(p => batchIds.has(String(p.batch_id)))
-      .reduce((sum, p) => sum + Number(p.amount_pkr || 0), 0);
+    const batchIds = [
+      ...new Set(
+        linkedWeeks.map(row => String(row.batch_id))
+      )
+    ];
 
-    if (payable - paid < 0.01) {
-      paymentStatus = "✅ Withdrawn • Fully Paid";
-      paymentStatusColor = "#4ade80";
-    } else if (paid > 0) {
-      paymentStatus = "🟡 Withdrawn • Partially Paid";
-      paymentStatusColor = "#facc15";
-    } else {
-      paymentStatus = "🔴 Withdrawn • Unpaid";
-      paymentStatusColor = "#ff7777";
+    if (batchIds.length > 0) {
+
+      let payable = 0;
+      let paid = 0;
+      let remaining = 0;
+
+      for (const batchId of batchIds) {
+
+        const [batches, payments] = await Promise.all([
+
+          fhSendingRequest(
+            "fh_host_payment_batches?id=eq." +
+            encodeURIComponent(batchId) +
+            "&poppo_id=eq." +
+            encodeURIComponent(host.id) +
+            "&select=id,final_payable_pkr",
+            { method: "GET" }
+          ),
+
+          loadStatusRows(
+            "fh_host_payments?batch_id=eq." +
+            encodeURIComponent(batchId) +
+            "&select=id,amount_pkr"
+          )
+
+        ]);
+
+        if (batches.length !== 1) {
+          throw new Error("Linked withdrawal not found");
+        }
+
+        const batchPayable = Number(
+          batches[0].final_payable_pkr || 0
+        );
+
+        const batchPaid = payments.reduce(
+          (sum, p) => sum + Number(p.amount_pkr || 0),
+          0
+        );
+
+        payable += batchPayable;
+        paid += batchPaid;
+
+        remaining += Math.max(
+          0,
+          batchPayable - batchPaid
+        );
+
+      }
+
+      if (remaining < 0.01) {
+
+        paymentStatus = "✅ Withdrawn • Fully Paid";
+        paymentStatusColor = "#4ade80";
+
+      } else if (paid > 0) {
+
+        paymentStatus = "🟡 Withdrawn • Partially Paid";
+        paymentStatusColor = "#facc15";
+
+      } else {
+
+        paymentStatus = "🔴 Withdrawn • Unpaid";
+        paymentStatusColor = "#ff7777";
+
+      }
+
     }
+
   }
+
 } catch (error) {
-  console.error("Host payment status failed:", host.id, error);
+
+  console.error(
+    "Host weekly payment status failed:",
+    host.id,
+    error
+  );
+
   paymentStatus = "⚠️ Payment Status Unavailable";
   paymentStatusColor = "#ff7777";
+
 }
+
       const card = document.createElement("article");
       card.style.cssText =
         "background:#151515;border:1px solid #3c3523;" +
