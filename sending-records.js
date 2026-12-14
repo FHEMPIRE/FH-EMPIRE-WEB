@@ -2184,30 +2184,26 @@ function fhOpenSenderMessageGenerator(data) {
       fmt(exchangeCoins);
 
     preview.value = [
-      "👑 *FH EMPIRE*",
-      "📢 *SENDING REQUIRED*",
+      "👑 *FH EMPIRE AGENCY*",
+      "📩 *INBOX SENDING REQUIRED*",
       "━━━━━━━━━━━━━━━━━━",
       "",
-      "📥 *Required Sending:* " + fmt(sending),
+      "👥 Total Hosts: " + fmt(data.hostCount),
+      "📥 *Required Sending: " + fmt(sending) + " Coins*",
       "",
       "💵 *OPTION 1 — CASH PAYMENT*",
       "",
-      "• Exchange Rate: 100,000 Sending = Rs " +
-        fmt(cashRate),
-      "• Total Payment: *Rs " +
-        fmt(cashPayment) + "*",
+      "• Sending Rate: Rs " + fmt(cashRate) + " / 100K",
+      "• Total Payment: *Rs " + fmt(cashPayment) + "*",
       "",
       "🪙 *OPTION 2 — COINS EXCHANGE*",
       "",
-      "• Coins Rate: 10,000 Coins = Rs " +
-        fmt(coinRate),
-      "• Total Coins: *" +
-        fmt(exchangeCoins) + "*",
+      "• Coins Rate: Rs " + fmt(coinRate) + " / 10K",
+      "• Total Coins: *" + fmt(exchangeCoins) + "*",
       "",
       "━━━━━━━━━━━━━━━━━━",
       "🤝 Confirm before sending.",
       "",
-      "🏢 *FH EMPIRE*",
       "🌐 fhempire.com"
     ].join("\n");
   }
@@ -2513,6 +2509,11 @@ senderMessageBtn.style.cssText = `
 senderMessageBtn.addEventListener("click", () => {
   fhOpenSenderMessageGenerator({
     sending: totalSending,
+    hostCount: new Set(
+      selected
+        .filter(item => Number(item.selected.sending) > 0)
+        .map(item => String(item.host.id))
+    ).size,
     purchaseRate: purchaseRate,
     exchangeRate: sellingRate / 10
   });

@@ -8031,33 +8031,27 @@ function fhOpenRocketProfitGenerator() {
     // =====================================
 
     get("rpMessage").value = [
-
       "👑 *FH EMPIRE AGENCY*",
-      "🚀 *ROCKET SENDING REQUIRED*",
+      "🎁 *PARTY / LIVE SENDING REQUIRED*",
       "━━━━━━━━━━━━━━━━━━",
       "",
       "👥 Total Hosts: " + fmt(hostCount),
-      "📥 *Required Sending:* " + fmt(sending),
+      "📥 *Required Sending: " + fmt(sending) + " Coins*",
       "",
       "💵 *OPTION 1 — CASH PAYMENT*",
       "",
-      "• Exchange Rate: 100,000 Sending = Rs " +
-        fmt(purchaseRate),
-      "• Total Payment: *" +
-        money(purchaseCost) + "*",
+      "• Sending Rate: Rs " + fmt(purchaseRate) + " / 100K",
+      "• Total Payment: *" + money(purchaseCost) + "*",
       "",
       "🪙 *OPTION 2 — COINS EXCHANGE*",
       "",
-      "• Coins Rate: 10,000 Coins = Rs " +
-        fmt(exchangeRate),
+      "• Coins Rate: Rs " + fmt(exchangeRate) + " / 10K",
       "• Total Coins: *" + fmt(exchangeCoins) + "*",
       "",
       "━━━━━━━━━━━━━━━━━━",
       "🤝 Confirm before sending.",
       "",
-      "🏢 *FH EMPIRE*",
       "🌐 fhempire.com"
-
     ].join("\n");
 
   }
