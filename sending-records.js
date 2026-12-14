@@ -2547,7 +2547,8 @@ copyAllBtn.addEventListener("click", async () => {
       `${index + 1}. ${item.host.name}\n` +
       `Poppo ID: ${item.host.id}\n` +
       `Sending: ${fmt(item.selected.sending)} Coins\n` +
-      `Receiving: ${fmt(item.selected.sending * 0.7)} Points`
+      `Receiving: ${fmt(item.selected.sending * 0.7)} Points\n` +
+      `https://www.poppo.com/@${item.host.id}`
     ).join("\n\n");
 
   try {
@@ -3521,11 +3522,11 @@ selected.forEach((item, index) => {
     card.append(name, details);
 // Copy & Send — Recommended Host Sending
 const sendingMessage =
-  `FH EMPIRE - Sending Details\n` +
-  `Host: ${item.host.name}\n` +
-  `Poppo ID: ${item.host.id}\n` +
-  `Sending: ${fmt(result.sending)} Coins\n` +
-  `Receiving: ${fmt(result.sending * 0.7)} Points`;
+  `🎁 *SEND ${fmt(result.sending)} COINS*\n\n` +
+  `Host Name: ${item.host.name}\n` +
+  `Poppo ID: ${item.host.id}\n\n` +
+  `⚠️ *ONLY INBOX SENDING*\n\n` +
+  `https://www.poppo.com/@${item.host.id}`;
 
 const actionRow = document.createElement("div");
 actionRow.style.cssText =
