@@ -5324,47 +5324,422 @@ const copySenderButton = makeButton(
   "#238b4b"
 );
 
+
 copySenderButton.addEventListener("click", async () => {
-  const amountInput = prompt(
-    "Special sending coins enter karo:",
-    String(host.sendingTarget || 720000)
+
+  if (document.getElementById("fhSenderDialog")) return;
+
+  const dialog = document.createElement("dialog");
+  dialog.id = "fhSenderDialog";
+
+  dialog.style.cssText =
+    "box-sizing:border-box;width:min(480px,94vw);" +
+    "max-height:88vh;overflow:auto;" +
+    "background:#151515;color:#fff;" +
+    "border:1px solid #d4af37;border-radius:16px;" +
+    "padding:20px;box-shadow:0 20px 80px #000;";
+
+  const header = document.createElement("div");
+
+  header.style.cssText =
+    "display:flex;align-items:center;" +
+    "justify-content:space-between;gap:10px;";
+
+  const title = document.createElement("h2");
+  title.textContent = "📋 Copy for Sender";
+  title.style.cssText =
+    "color:#ffd700;font-size:20px;margin:0;";
+
+  const close = document.createElement("button");
+  close.type = "button";
+  close.textContent = "✕";
+  close.style.cssText =
+    "background:#333;color:white;border:0;" +
+    "border-radius:7px;padding:9px 12px;cursor:pointer;";
+
+  close.onclick = () => dialog.close();
+
+  header.append(title, close);
+
+  const hostInfo = document.createElement("div");
+
+  hostInfo.textContent = host.name + " — " + host.id;
+
+  hostInfo.style.cssText =
+    "color:#ffd700;font-weight:bold;" +
+    "margin:18px 0;overflow-wrap:anywhere;";
+
+  const target = Number(host.sendingTarget || 0);
+
+  const summary = document.createElement("div");
+
+  summary.style.cssText =
+    "background:#202020;border:1px solid #493d24;" +
+    "border-radius:10px;padding:13px;" +
+    "line-height:1.8;font-size:13px;white-space:pre-line;";
+
+  summary.textContent =
+    "Weekly Target: " +
+    target.toLocaleString("en-US") +
+    " Coins\nLoading remaining sending...";
+
+  const label = document.createElement("label");
+
+  label.textContent = "Enter Sending Coins";
+  label.style.cssText =
+    "display:block;color:#ffd700;" +
+    "margin:18px 0 8px;font-weight:bold;";
+
+  const input = document.createElement("input");
+
+  input.type = "text";
+  input.inputMode = "numeric";
+  input.placeholder = "Enter coins";
+  input.autocomplete = "off";
+  input.disabled = true;
+
+  input.style.cssText =
+    "box-sizing:border-box;width:100%;" +
+    "padding:13px;background:#101010;" +
+    "border:1px solid #80651d;border-radius:9px;" +
+    "color:white;font-size:20px;font-weight:bold;";
+
+  const quick = document.createElement("div");
+
+  quick.style.cssText =
+    "display:flex;flex-wrap:wrap;" +
+    "gap:7px;margin:12px 0 18px;";
+
+  const previewTitle = document.createElement("div");
+
+  previewTitle.textContent = "MESSAGE PREVIEW";
+
+  previewTitle.style.cssText =
+    "color:#aaa;font-size:11px;" +
+    "font-weight:bold;letter-spacing:1px;margin-bottom:8px;";
+
+  const preview = document.createElement("textarea");
+
+  preview.readOnly = true;
+  preview.rows = 9;
+
+  preview.style.cssText =
+    "box-sizing:border-box;width:100%;" +
+    "background:#202020;color:#fff;" +
+    "border:1px solid #444;border-radius:10px;" +
+    "padding:14px;line-height:1.6;" +
+    "font-family:inherit;font-size:14px;resize:vertical;";
+
+  const copy = document.createElement("button");
+
+  copy.type = "button";
+  copy.textContent = "📋 Copy Message";
+  copy.disabled = true;
+
+  copy.style.cssText =
+    "width:100%;padding:14px;margin-top:12px;" +
+    "background:#ffd700;color:#111;" +
+    "border:0;border-radius:9px;" +
+    "font-weight:bold;font-size:15px;cursor:pointer;";
+
+  const status = document.createElement("div");
+
+  status.style.cssText =
+    "font-size:12px;text-align:center;" +
+    "margin-top:10px;color:#aaa;";
+
+  let remaining = null;
+
+  function getCoins() {
+
+    const raw = input.value.replace(/,/g, "").trim();
+
+    if (!/^\d+$/.test(raw)) return 0;
+
+    const value = Number(raw);
+
+    return Number.isSafeInteger(value) && value > 0
+      ? value
+      : 0;
+
+  }
+
+  function updatePreview() {
+
+    const coins = getCoins();
+
+    copy.disabled = !coins;
+
+    copy.style.opacity = coins ? "1" : ".5";
+
+    copy.textContent = "📋 Copy Message";
+
+    if (!coins) {
+
+      preview.value = "";
+      status.textContent = "Enter a valid sending amount.";
+      status.style.color = "#ff7777";
+      return;
+
+    }
+
+    preview.value = [
+      "🎁 *SEND " +
+        coins.toLocaleString("en-US") +
+        " COINS*",
+      "",
+      "Host Name: " + host.name,
+      "Poppo ID: " + host.id,
+      "",
+      "⚠️ *ONLY PARTY / LIVE*",
+      "",
+      "https://www.poppo.com/@" + host.id
+    ].join("\n");
+
+    if (remaining !== null && coins > remaining) {
+
+      status.textContent =
+        "Amount exceeds remaining weekly target.";
+      status.style.color = "#facc15";
+
+    } else {
+
+      status.textContent =
+        "Copy only — no sending record will be saved.";
+      status.style.color = "#aaa";
+
+    }
+
+  }
+
+  function setAmount(value) {
+
+    input.value = Number(value).toLocaleString("en-US");
+
+    updatePreview();
+
+  }
+
+  function addQuickButton(text, value) {
+
+    const btn = document.createElement("button");
+
+    btn.type = "button";
+    btn.textContent = text;
+
+    btn.style.cssText =
+      "background:#28210e;color:#ffd700;" +
+      "border:1px solid #80651d;" +
+      "border-radius:7px;padding:9px 11px;" +
+      "font-size:12px;cursor:pointer;";
+
+    btn.onclick = () => setAmount(value);
+
+    quick.appendChild(btn);
+
+  }
+
+  input.addEventListener("input", updatePreview);
+
+  copy.onclick = async () => {
+
+    if (!getCoins()) return;
+
+    try {
+
+      await navigator.clipboard.writeText(preview.value);
+
+      copy.textContent = "✅ Message Copied!";
+
+      copy.style.background = "#22c55e";
+
+      status.textContent =
+        "Ready to paste on WhatsApp.";
+
+      status.style.color = "#4ade80";
+
+      setTimeout(() => {
+
+        copy.textContent = "📋 Copy Message";
+        copy.style.background = "#ffd700";
+
+      }, 1800);
+
+    } catch (error) {
+
+      preview.focus();
+      preview.select();
+
+      status.textContent =
+        "Automatic copy failed. Copy the selected message manually.";
+
+      status.style.color = "#ff7777";
+
+    }
+
+  };
+
+  dialog.append(
+    header,
+    hostInfo,
+    summary,
+    label,
+    input,
+    quick,
+    previewTitle,
+    preview,
+    copy,
+    status
   );
 
-  if (amountInput === null) return;
+  document.body.appendChild(dialog);
 
-  const coins = Number(amountInput.replace(/,/g, "").trim());
+  dialog.addEventListener("close", () => dialog.remove());
 
-  if (!Number.isSafeInteger(coins) || coins <= 0) {
-    alert("Valid sending coins enter karo.");
-    return;
-  }
-
-  const message = [
-    "🚀 FH EMPIRE — SPECIAL SENDING REQUEST",
-    "",
-    "👤 Host: " + host.name,
-    "🆔 Poppo ID: " + host.id,
-    "🎮 Category: " + (
-      host.category === "esports" ? "Esports" : "Rocket"
-    ),
-    "",
-    "📤 Special Sending: " +
-      coins.toLocaleString("en-US") + " Coins",
-    "",
-    "🚀 FH EMPIRE"
-  ].join("\n");
+  dialog.showModal();
 
   try {
-    await navigator.clipboard.writeText(message);
-    copySenderButton.textContent = "✅ Copied!";
-    setTimeout(() => {
-      copySenderButton.textContent = "📋 Copy for Sender";
-    }, 2000);
+
+    const week = fhGetPoppoWeek();
+
+    const records = await fhSendingRequest(
+      "fh_rocket_weekly_records?poppo_id=eq." +
+      encodeURIComponent(host.id) +
+      "&week_start=eq." +
+      encodeURIComponent(week.start) +
+      "&select=id,sending_target,receiving_target",
+      { method: "GET" }
+    );
+
+    let completed = 0;
+    let totalReceiving = 0;
+    let randomReceiving = 0;
+    let receivingTarget = Number(host.receivingTarget || 0) * 10000;
+    let weeklyTarget = target;
+
+    if (!Array.isArray(records)) {
+      throw new Error("Invalid weekly records");
+    }
+
+    if (records.length > 0) {
+
+      weeklyTarget = Number(
+        records[0].sending_target ?? target
+      );
+
+      receivingTarget = Number(
+        records[0].receiving_target ?? host.receivingTarget
+      ) * 10000;
+
+      let offset = 0;
+
+      while (true) {
+
+        const rows = await fhSendingRequest(
+          "fh_rocket_transactions?weekly_record_id=eq." +
+          encodeURIComponent(records[0].id) +
+          
+          "&select=id,sending_coins,receiving_points,transaction_type" +
+          "&order=id.asc&limit=500&offset=" + offset,
+          { method: "GET" }
+        );
+
+        if (!Array.isArray(rows)) {
+          throw new Error("Invalid sending records");
+        }
+
+        completed += rows.reduce(
+          (sum, row) =>
+            sum + (row.transaction_type === "sending" ? Number(row.sending_coins || 0) : 0),
+          0
+        );
+
+        totalReceiving += rows.reduce(
+          (sum, row) =>
+            sum + Number(row.receiving_points || 0),
+          0
+        );
+
+        randomReceiving += rows.reduce(
+          (sum, row) =>
+            sum + (
+              row.transaction_type === "random_receiving"
+                ? Number(row.receiving_points || 0)
+                : 0
+            ),
+          0
+        );
+
+        if (rows.length < 500) break;
+
+        offset += rows.length;
+
+      }
+
+    }
+
+    const remainingReceiving = Math.max(
+      0,
+      receivingTarget - totalReceiving
+    );
+
+    const sendingBalance = Math.max(
+      0,
+      weeklyTarget - completed
+    );
+
+    remaining = Math.min(
+      sendingBalance,
+      Math.ceil(remainingReceiving / 0.70)
+    );
+
+    summary.textContent =
+      "Weekly Target: " +
+      weeklyTarget.toLocaleString("en-US") +
+      " Coins\nSending Completed: " +
+      completed.toLocaleString("en-US") +
+      " Coins\nRandom Receiving: " +
+      randomReceiving.toLocaleString("en-US") +
+      " Points\nTotal Receiving: " +
+      totalReceiving.toLocaleString("en-US") +
+      " Points\nRemaining Receiving: " +
+      remainingReceiving.toLocaleString("en-US") +
+      " Points\nRequired Sending: " +
+      remaining.toLocaleString("en-US") +
+      " Coins";
+
+    input.disabled = false;
+
+    addQuickButton("100K", 100000);
+    addQuickButton("200K", 200000);
+    addQuickButton("500K", 500000);
+    addQuickButton("Full Remaining", remaining);
+
+    setAmount(remaining);
+
   } catch (error) {
-    alert("Copy failed: " + error.message);
+
+    input.disabled = false;
+
+    summary.textContent =
+      "Unable to verify remaining sending.\n" +
+      "Enter the sending amount manually.";
+
+    summary.style.color = "#ff7777";
+
+    addQuickButton("100K", 100000);
+    addQuickButton("200K", 200000);
+    addQuickButton("500K", 500000);
+
+    updatePreview();
+
+    console.error("Sender amount lookup failed:", error);
+
   }
+
 });
-   actions.append(
+
+actions.append(
   editButton,
   sendingButton,
   updateHostSendingButton,
