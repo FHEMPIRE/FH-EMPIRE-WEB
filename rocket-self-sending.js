@@ -315,7 +315,7 @@
           " (" + host.category + ")" +
           (host.isActive ? "" : " — Inactive");
 
-        select.add(new Option(label, host.id));
+        if (!host.deletedAt) select.add(new Option(label, host.id));
       });
 
     select.value = selected;

@@ -261,13 +261,30 @@ async function fhDeleteSendingRecord(recordId) {
   return result;
 }
 
+
+
 async function fhSaveRocketEsportsHost(host) {
+
+  const existing = await fhLoadRocketEsportsHosts();
+
+  const duplicate = existing.find(
+    h => String(h.id) === String(host.id)
+  );
+
+  if (duplicate) {
+    throw new Error(
+      duplicate.deletedAt
+        ? "Host is deleted. Restore from Deleted Hosts."
+        : "This Poppo ID is already registered."
+    );
+  }
+
   return fhSendingRequest(
-   "fh_star_hosts",
+    "fh_star_hosts",
     {
       method: "POST",
       headers: {
-       Prefer: "return=representation"
+        Prefer: "return=representation"
       },
       body: JSON.stringify({
         poppo_id: host.id,
@@ -282,29 +299,9 @@ async function fhSaveRocketEsportsHost(host) {
     }
   );
 }
-async function fhSaveRocketEsportsHost(host) {
-  return fhSendingRequest(
-    "fh_star_hosts?on_conflict=poppo_id",
-    {
-      method: "POST",
-      headers: {
-        Prefer: "resolution=merge-duplicates,return=representation"
-      },
-      body: JSON.stringify({
-        poppo_id: host.id,
-        host_name: host.name,
-        host_category: "star",
-        receiving_target: host.receivingTarget,
-        sending_target: host.sendingTarget,
-        charge_rate: host.chargeRate,
-        is_active: host.isActive
-      })
-    }
-  );
-}
 async function fhLoadRocketEsportsHosts() {
   const rows = await fhSendingRequest(
-   "fh_star_hosts?select=poppo_id,host_name,host_category,receiving_target,sending_target,charge_rate,whatsapp_number,is_active&order=created_at.asc",
+   "fh_star_hosts?select=poppo_id,host_name,host_category,receiving_target,sending_target,charge_rate,whatsapp_number,is_active,deleted_at&order=created_at.asc",
     { method: "GET" }
   );
 
@@ -316,7 +313,8 @@ async function fhLoadRocketEsportsHosts() {
     sendingTarget: Number(row.sending_target),
     chargeRate: Number(row.charge_rate),
     whatsappNumber: row.whatsapp_number || "",
-    isActive: row.is_active !== false
+    deletedAt: row.deleted_at || null,
+    isActive: row.is_active !== false && !row.deleted_at
   }));
 }
 
@@ -1257,4 +1255,37 @@ async function fhDeleteCoinsSale(saleId) {
   }
 
   return result[0];
+}
+
+async function fhSetRocketHostDeleted(poppoId, deleted) {
+
+  const rows = await fhSendingRequest(
+    "fh_star_hosts?poppo_id=eq." +
+      encodeURIComponent(poppoId) +
+      (deleted
+        ? "&deleted_at=is.null"
+        : "&deleted_at=not.is.null") +
+      "&select=poppo_id,deleted_at,is_active",
+    {
+      method: "PATCH",
+      headers: {
+        Prefer: "return=representation"
+      },
+      body: JSON.stringify({
+        deleted_at: deleted
+          ? new Date().toISOString()
+          : null,
+        is_active: !deleted,
+        updated_at: new Date().toISOString()
+      })
+    }
+  );
+
+  if (!Array.isArray(rows) || rows.length !== 1) {
+    throw new Error(
+      "Host status changed or host not found. Refresh and retry."
+    );
+  }
+
+  return rows[0];
 }

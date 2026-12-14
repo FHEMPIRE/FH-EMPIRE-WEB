@@ -593,6 +593,29 @@ const duplicate = existingHosts.find(
   existing => existing.id === host.id
 );
 
+if (duplicate && duplicate.deletedAt) {
+
+  if (confirm(
+    duplicate.name + " (" + duplicate.id + ")" +
+    " is in Deleted Hosts.\n\nRestore this host?"
+  )) {
+
+    await fhSetRocketHostDeleted(duplicate.id, false);
+    await loadRocketEsportsPanel();
+
+    message.textContent = "Host restored successfully.";
+    message.style.color = "#4ade80";
+
+  } else {
+
+    message.textContent = "Host is currently deleted.";
+    message.style.color = "#ff7777";
+
+  }
+
+  return;
+}
+
 if (duplicate) {
   message.textContent =
     "✕ This Poppo ID is already registered as " +
@@ -3574,12 +3597,230 @@ function fhCloseAllHostPanels() {
     });
 }
 
+
+/* FH EMPIRE - DELETED HOST MANAGEMENT */
+
+async function fhOpenDeletedHosts() {
+
+  if (document.getElementById("fhDeletedHostsDialog")) return;
+
+  const dialog = document.createElement("dialog");
+  dialog.id = "fhDeletedHostsDialog";
+
+  dialog.style.cssText =
+    "width:min(650px,92vw);max-height:85vh;" +
+    "overflow:auto;background:#151515;color:#fff;" +
+    "border:1px solid #d4af37;border-radius:16px;" +
+    "padding:22px;box-shadow:0 20px 80px #000;";
+
+  const header = document.createElement("div");
+
+  header.style.cssText =
+    "display:flex;justify-content:space-between;" +
+    "align-items:center;margin-bottom:18px;";
+
+  const title = document.createElement("h2");
+  title.textContent = "Deleted Hosts";
+  title.style.cssText = "color:#ffd700;margin:0;";
+
+  const close = document.createElement("button");
+  close.type = "button";
+  close.textContent = "Close";
+  close.style.cssText =
+    "background:#292929;color:#fff;border:1px solid #555;" +
+    "padding:9px 15px;border-radius:8px;cursor:pointer;";
+
+  close.onclick = () => dialog.close();
+
+  header.append(title, close);
+
+  const note = document.createElement("p");
+  note.textContent =
+    "All previous financial records are preserved. " +
+    "Restore a host to resume sending and withdrawals.";
+
+  note.style.cssText =
+    "font-size:13px;color:#aaa;line-height:1.6;";
+
+  const search = document.createElement("input");
+  search.placeholder = "Search host name or Poppo ID";
+
+  search.style.cssText =
+    "box-sizing:border-box;width:100%;padding:12px;" +
+    "background:#222;color:#fff;border:1px solid #80651d;" +
+    "border-radius:8px;margin-bottom:15px;";
+
+  const list = document.createElement("div");
+  list.textContent = "Loading deleted hosts...";
+
+  dialog.append(header, note, search, list);
+  document.body.appendChild(dialog);
+
+  dialog.addEventListener("close", () => dialog.remove());
+
+  dialog.showModal();
+
+  try {
+
+    let deletedHosts = (
+      await fhLoadRocketEsportsHosts()
+    ).filter(h => h.deletedAt);
+
+    function renderDeletedHosts() {
+
+      list.replaceChildren();
+
+      title.textContent =
+        "Deleted Hosts (" + deletedHosts.length + ")";
+
+      const query = search.value.trim().toLowerCase();
+
+      const filtered = deletedHosts.filter(h =>
+        String(h.id).includes(query) ||
+        String(h.name).toLowerCase().includes(query)
+      );
+
+      if (!filtered.length) {
+        list.textContent = "No deleted hosts found.";
+        return;
+      }
+
+      for (const host of filtered) {
+
+        const card = document.createElement("div");
+
+        card.style.cssText =
+          "display:flex;align-items:center;" +
+          "justify-content:space-between;gap:12px;" +
+          "flex-wrap:wrap;background:#202020;" +
+          "border:1px solid #493d24;border-radius:10px;" +
+          "padding:15px;margin-bottom:10px;";
+
+        const info = document.createElement("div");
+
+        const name = document.createElement("strong");
+        name.textContent = host.name;
+        name.style.color = "#ffd700";
+
+        const details = document.createElement("div");
+
+        details.textContent =
+          "Poppo ID: " + host.id +
+          " | " + host.category.toUpperCase();
+
+        details.style.cssText =
+          "font-size:12px;color:#ccc;margin-top:6px;";
+
+        const date = document.createElement("div");
+
+        date.textContent =
+          "Deleted: " +
+          new Date(host.deletedAt).toLocaleString(
+            "en-GB",
+            { timeZone: "Asia/Karachi" }
+          );
+
+        date.style.cssText =
+          "font-size:11px;color:#ff7777;margin-top:5px;";
+
+        info.append(name, details, date);
+
+        const restore = document.createElement("button");
+
+        restore.type = "button";
+        restore.textContent = "Restore Host";
+
+        restore.style.cssText =
+          "background:#143321;color:#4ade80;" +
+          "border:1px solid #238b4b;padding:10px 14px;" +
+          "border-radius:8px;font-weight:700;cursor:pointer;";
+
+        restore.onclick = async () => {
+
+          if (!confirm(
+            "Restore " + host.name + " (" + host.id + ")?\n\n" +
+            "The host will become active again."
+          )) return;
+
+          restore.disabled = true;
+          restore.textContent = "Restoring...";
+
+          try {
+
+            await fhSetRocketHostDeleted(host.id, false);
+
+            deletedHosts = deletedHosts.filter(
+              h => String(h.id) !== String(host.id)
+            );
+
+            renderDeletedHosts();
+
+            await loadRocketEsportsPanel();
+
+          } catch (error) {
+
+            alert(error.message);
+            restore.disabled = false;
+            restore.textContent = "Restore Host";
+
+          }
+        };
+
+        card.append(info, restore);
+        list.appendChild(card);
+
+      }
+    }
+
+    search.addEventListener("input", renderDeletedHosts);
+    renderDeletedHosts();
+
+  } catch (error) {
+
+    list.textContent = "Unable to load: " + error.message;
+
+  }
+}
+
+function fhRenderDeletedHostsButton(container, hosts) {
+
+  let button = document.getElementById("fhDeletedHostsButton");
+
+  if (!button) {
+
+    button = document.createElement("button");
+    button.id = "fhDeletedHostsButton";
+    button.type = "button";
+
+    button.style.cssText =
+      "display:block;margin:12px 0;padding:11px 18px;" +
+      "background:#28210e;color:#ffd700;" +
+      "border:1px solid #d4af37;border-radius:9px;" +
+      "font-weight:700;cursor:pointer;";
+
+    button.onclick = fhOpenDeletedHosts;
+
+    container.before(button);
+
+  }
+
+  button.textContent =
+    "Deleted Hosts (" +
+    hosts.filter(h => h.deletedAt).length + ")";
+
+}
+
 async function loadRocketEsportsPanel() {
   const container = document.getElementById("rocketHostList");
   container.textContent = "Loading saved hosts...";
 
   try {
-    const hosts = await fhLoadRocketEsportsHosts();
+    const allHosts = await fhLoadRocketEsportsHosts();
+
+    const hosts = allHosts.filter(h => !h.deletedAt);
+
+    fhRenderDeletedHostsButton(container, allHosts);
+
     const withdrawalHostSelect =
   document.getElementById("fhWithdrawalHost");
 
@@ -3594,7 +3835,7 @@ if (withdrawalHostSelect) {
     );
   }
 }
-    await fhRefreshRocketDashboard(hosts);
+    await fhRefreshRocketDashboard(allHosts);
 
     document.getElementById("rocketTotalHosts").textContent =
       hosts.length.toLocaleString("en-US");
@@ -3838,6 +4079,54 @@ const updateHostSendingButton = makeButton(
 
       editButton.dataset.hostId = host.id;
       statusButton.dataset.hostId = host.id;
+
+      const deleteButton = makeButton(
+        "Delete Host",
+        "#351919",
+        "#ff7777",
+        "#a63838"
+      );
+
+      deleteButton.type = "button";
+
+      deleteButton.addEventListener("click", async () => {
+
+        if (rocketSendingSaveInProgress) return;
+
+        if (!confirm(
+          "Delete " + host.name + " (" + host.id + ")?\n\n" +
+          "All previous records will remain safe.\n" +
+          "New sending and withdrawals will be blocked.\n" +
+          "You can restore this host anytime."
+        )) return;
+
+        deleteButton.disabled = true;
+        deleteButton.textContent = "Deleting...";
+
+        try {
+
+          await fhSetRocketHostDeleted(host.id, true);
+
+          hideRocketPopup();
+          popup.remove();
+
+          await loadRocketEsportsPanel();
+
+        } catch (error) {
+
+          alert("Unable to delete host: " + error.message);
+
+          deleteButton.disabled = false;
+          deleteButton.textContent = "Delete Host";
+
+        }
+
+      });
+
+      queueMicrotask(() => {
+        statusButton.after(deleteButton);
+      });
+
 
       const details = document.createElement("div");
       details.dataset.fhHostInfo = "true";
@@ -5078,7 +5367,9 @@ rocketRefreshNamesBtn.addEventListener("click", async () => {
   let unchanged = 0;
 
   try {
-    const hosts = await fhLoadRocketEsportsHosts();
+    const hosts = (
+      await fhLoadRocketEsportsHosts()
+    ).filter(h => !h.deletedAt);
 
     for (let i = 0; i < hosts.length; i++) {
       const host = hosts[i];
@@ -5441,7 +5732,7 @@ rocketRestoreHostButton.addEventListener("click", async () => {
     const hosts = await fhLoadRocketEsportsHosts();
 
     const unavailableHosts = hosts.filter(
-      h => rocketUnavailableHosts.has(String(h.id))
+      h => !h.deletedAt && rocketUnavailableHosts.has(String(h.id))
     );
 
     if (unavailableHosts.length === 0) {
