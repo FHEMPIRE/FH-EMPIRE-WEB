@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live House Management | FH EMPIRE</title>
+
+<style>
+:root {
+  --gold: #d4af37;
+  --bg: #0b0b0b;
+  --panel: #161616;
+  --border: #493e23;
+  --muted: #999;
+}
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: #eee;
+  font-family: Arial, sans-serif;
+  color-scheme: dark;
+}
+
+header {
+  padding: 25px 16px;
+  text-align: center;
+  background: linear-gradient(145deg,#201a0e,#101010);
+  border-bottom: 1px solid var(--border);
+}
+
+header img {
+  width: 75px;
+  height: 75px;
+  object-fit: contain;
+}
+
+h1 {
+  color: var(--gold);
+  font-size: 25px;
+  margin: 12px 0 6px;
+}
+
+h2 {
+  color: var(--gold);
+  font-size: 19px;
+  margin: 0 0 18px;
+}
+
+p { line-height: 1.6; }
+
+.muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+main {
+  max-width: 1250px;
+  margin: auto;
+  padding: 20px 14px;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(155px,1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.stat {
+  background: #191919;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px 12px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.stat span {
+  display: block;
+  color: #bbb;
+  font-size: 13px;
+}
+
+.stat strong {
+  display: block;
+  font-size: 30px;
+  margin-top: 10px;
+  color: var(--gold);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(220px,1fr));
+  gap: 15px;
+}
+
+label {
+  display: block;
+  color: #ddd;
+  font-size: 13px;
+  margin-bottom: 7px;
+}
+
+input, select, textarea {
+  width: 100%;
+  background: #0e0e0e;
+  color: #fff;
+  border: 1px solid #494949;
+  border-radius: 8px;
+  padding: 12px;
+  font-size: 14px;
+  outline: none;
+}
+
+input:focus, select:focus, textarea:focus {
+  border-color: var(--gold);
+}
+
+button, .nav {
+  display: inline-block;
+  border: 1px solid var(--gold);
+  background: var(--gold);
+  color: #111;
+  padding: 11px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.secondary {
+  background: #222;
+  color: var(--gold);
+  border-color: var(--border);
+}
+
+.danger {
+  background: #391818;
+  color: #fca5a5;
+  border-color: #743434;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 15px;
+}
+
+.full { width: 100%; }
+
+.host-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(285px,1fr));
+  gap: 15px;
+}
+
+.host-card {
+  background: #101010;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 15px;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.avatar {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--gold);
+}
+
+.host-name {
+  color: var(--gold);
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.progress {
+  background: #333;
+  height: 7px;
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 10px 0;
+}
+
+.progress div {
+  height: 100%;
+  background: var(--gold);
+}
+
+.badge {
+  display: inline-block;
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: bold;
+}
+
+.applied {
+  color: #fbbf24;
+  background: #3b2b10;
+}
+
+.arranged {
+  color: #60a5fa;
+  background: #142b48;
+}
+
+.completed {
+  color: #4ade80;
+  background: #13351e;
+}
+
+.rejected, .cancelled {
+  color: #fca5a5;
+  background: #391818;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.toolbar input,
+.toolbar select {
+  flex: 1;
+  min-width: 140px;
+}
+
+.application {
+  border: 1px solid #363636;
+  background: #111;
+  border-radius: 10px;
+  padding: 15px;
+  margin-bottom: 12px;
+}
+
+.application p {
+  font-size: 13px;
+  margin: 7px 0;
+}
+
+dialog {
+  width: min(620px,94vw);
+  max-height: 90vh;
+  overflow: auto;
+  background: #181818;
+  color: #eee;
+  border: 1px solid var(--gold);
+  border-radius: 15px;
+  padding: 22px;
+}
+
+dialog::backdrop {
+  background: rgba(0,0,0,.8);
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.dialog-head h2 { margin: 0; }
+
+.field { margin-bottom: 15px; }
+
+video {
+  width: 100%;
+  max-height: 340px;
+  background: #000;
+  border-radius: 10px;
+}
+
+.message-preview {
+  min-height: 230px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.notice {
+  padding: 12px;
+  border-radius: 8px;
+  background: #241e10;
+  color: #e9cf83;
+  font-size: 13px;
+  margin: 12px 0;
+}
+
+#lhStatus {
+  text-align: center;
+  padding: 12px;
+  white-space: pre-wrap;
+}
+
+@media(max-width:600px) {
+  h1 { font-size: 21px; }
+  .panel { padding: 14px; }
+  .stats { grid-template-columns: repeat(2,1fr); }
+  .host-list { grid-template-columns: 1fr; }
+  .grid { grid-template-columns: 1fr; }
+}
+
+.lh-upload-box {
+  position: relative;
+  min-height: 145px;
+  border: 2px dashed #80651d;
+  border-radius: 12px;
+  background: linear-gradient(145deg,#211c11,#141414);
+  transition: .2s ease;
+  overflow: hidden;
+}
+
+.lh-upload-box:hover,
+.lh-upload-box:focus-within {
+  border-color: #d4af37;
+  background: #292211;
+}
+
+.lh-upload-box input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.lh-upload-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 145px;
+  padding: 18px;
+  text-align: center;
+  color: #d4af37;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+
+.lh-upload-content strong {
+  font-size: 13px;
+}
+
+.lh-upload-content span {
+  font-size: 11px;
+  color: #aaa;
+}
+
+.lh-upload-box.has-video {
+  border-color: #4ade80;
+  background: #14251a;
+}
+
+.lh-upload-box.has-video .lh-upload-content {
+  color: #4ade80;
+}
+
+</style>
+</head>
+
+<body>
+
+<header>
+  <img src="images/logo.png" alt="FH EMPIRE">
+  <h1>LIVE HOUSE MANAGEMENT</h1>
+  <div class="muted">FH EMPIRE AGENCY</div>
+
+  <div class="actions" style="justify-content:center">
+    <a class="nav secondary" href="admin.html?section=poppo">
+      &larr; Admin Portal
+    </a>
+    <button id="lhRefresh" class="secondary" disabled>
+      Refresh Data
+    </button>
+  </div>
+</header>
+
+<div id="lhStatus">Verifying administrator...</div>
+
+<main id="lhMain" hidden>
+
+  <div class="notice" id="lhWeek">
+    Loading current Poppo week...
+  </div>
+
+  <section class="stats">
+
+    <button class="stat" data-view="hosts">
+      <span>Registered Hosts</span>
+      <strong id="lhTotalHosts">0</strong>
+    </button>
+
+    <button class="stat" data-view="applied">
+      <span>Applied</span>
+      <strong id="lhApplied" style="color:#fbbf24">0</strong>
+    </button>
+
+    <button class="stat" data-view="arranged">
+      <span>Arranged</span>
+      <strong id="lhArranged" style="color:#60a5fa">0</strong>
+    </button>
+
+    <button class="stat" data-view="today">
+      <span>Today's Live Houses</span>
+      <strong id="lhToday" style="color:#c084fc">0</strong>
+    </button>
+
+    <button class="stat" data-view="completed">
+      <span>Completed</span>
+      <strong id="lhCompleted" style="color:#4ade80">0</strong>
+    </button>
+
+    <button class="stat" data-view="all">
+      <span>Application History</span>
+      <strong id="lhHistory">0</strong>
+    </button>
+
+  </section>
+
+  <section class="panel">
+
+    <h2>Register Live House Host</h2>
+
+    <form id="lhRegisterForm">
+
+      <div class="grid">
+
+        <div>
+          <label>Poppo ID</label>
+          <input id="lhPoppoId" inputmode="numeric"
+            pattern="[0-9]+" required
+            placeholder="Enter Poppo ID">
+        </div>
+
+        <div>
+          <label>Host Name</label>
+          <input id="lhHostName" required
+            placeholder="Host name">
+        </div>
+
+        <div>
+          <label>Application Type</label>
+          <input id="lhHostType" value="Normal" required>
+        </div>
+
+        <div>
+          <label>Application Video (Max 50 MB)</label>
+          <div class="lh-upload-box" id="lhUploadBox">
+
+  <input id="lhVideoFile" type="file"
+    accept="video/mp4,video/quicktime,video/webm,video/x-m4v"
+    required>
+
+  <div class="lh-upload-content">
+
+    <svg width="38" height="38"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.5">
+      <path d="M12 16V3M7 8l5-5 5 5"/>
+      <path d="M4 15v5a1 1 0 001 1h14a1 1 0 001-1v-5"/>
+    </svg>
+
+    <strong id="lhUploadTitle">
+      Click or Drag &amp; Drop Video
+    </strong>
+
+    <span id="lhUploadDetails">
+      MP4, MOV, WebM, M4V | Max 50 MB
+    </span>
+
+  </div>
+
+</div>
+        </div>
+
+      </div>
+
+      <div class="actions">
+        <button type="button" id="lhLookup" class="secondary">
+          Fetch Poppo Profile
+        </button>
+        <button type="submit" id="lhSaveHost">
+          Save Host & Video
+        </button>
+      </div>
+
+      <div id="lhRegisterStatus" class="muted"></div>
+
+    </form>
+
+  </section>
+
+  <section class="panel" id="lhHostsPanel">
+
+    <h2>Saved Live House Hosts</h2>
+
+    <div class="toolbar">
+      <input id="lhHostSearch"
+        placeholder="Search host name or Poppo ID">
+    </div>
+
+    <div id="lhHostList" class="host-list"></div>
+
+  </section>
+
+  <section class="panel" id="lhApplicationsPanel">
+
+    <h2>Active Live House Applications</h2>
+
+    <div class="toolbar">
+
+      <input id="lhApplicationSearch"
+        placeholder="Search host name or ID">
+
+      <select id="lhApplicationFilter">
+  <option value="all">All Active Applications</option>
+  <option value="applied">Applied</option>
+  <option value="arranged">Arranged</option>
+  <option value="today">Today's Live Houses</option>
+</select>
+
+      <select id="lhPeriodFilter">
+        <option value="all">All Time</option>
+        <option value="week">Current Poppo Week</option>
+      </select>
+
+    </div>
+
+    <div id="lhApplicationList"></div>
+
+  </section>
+
+</main>
+
+
+<!-- APPLICATION GENERATOR -->
+
+<dialog id="lhApplyDialog">
+
+  <div class="dialog-head">
+    <h2>Live House Application</h2>
+    <button type="button" class="secondary"
+      data-close="lhApplyDialog">Close</button>
+  </div>
+
+  <div id="lhApplyHost"></div>
+
+  <div class="field">
+    <video id="lhApplyVideo" controls playsinline
+      preload="metadata"></video>
+  </div>
+
+  <div class="field">
+    <label>Application Type</label>
+    <input id="lhApplyType" value="Normal">
+  </div>
+
+  <div class="field">
+    <label>Date Preference</label>
+    <select id="lhDatePreference">
+      <option value="this_week">
+        Any available date this week
+      </option>
+      <option value="any_date">
+        Any available date
+      </option>
+      <option value="preferred_date">
+        Preferred date only
+      </option>
+      <option value="preferred_or_any">
+        Preferred date or any available date
+      </option>
+    </select>
+  </div>
+
+  <div class="field" id="lhPreferredDateField" hidden>
+    <label>Preferred Date</label>
+    <input type="date" id="lhPreferredDate">
+  </div>
+
+  <div class="field">
+    <label>Time Preference (PKT)</label>
+    <select id="lhTimePreference">
+      <option value="any_time">
+        Any available time
+      </option>
+      <option value="preferred_time">
+        Preferred time only
+      </option>
+      <option value="preferred_or_any">
+        Preferred time or any available time
+      </option>
+    </select>
+  </div>
+
+  <div class="field" id="lhPreferredTimeField" hidden>
+    <label>Preferred Time</label>
+    <input type="time" id="lhPreferredTime" value="21:00">
+  </div>
+
+  <div class="field">
+    <label>Application Preview</label>
+    <textarea id="lhMessagePreview"
+      class="message-preview" readonly></textarea>
+  </div>
+
+  <div class="actions">
+
+    <button id="lhCopyApplication" class="secondary">
+      Copy Caption
+    </button>
+
+    <button id="lhDownloadVideo" class="secondary">
+      Download Video
+    </button>
+
+    <button id="lhShareApplication" class="secondary">
+      Share Video & Caption
+    </button>
+
+    <button id="lhConfirmApplied" class="full">
+      Confirm Application Submitted
+    </button>
+
+  </div>
+
+  <div class="notice">
+    Confirm only after submitting the application
+    to the official Live House group.
+  </div>
+
+  <div id="lhApplyStatus" class="muted"></div>
+
+</dialog>
+
+
+<!-- ARRANGE LIVE HOUSE -->
+
+<dialog id="lhArrangeDialog">
+
+  <div class="dialog-head">
+    <h2>Arrange Live House</h2>
+    <button class="secondary"
+      data-close="lhArrangeDialog">Close</button>
+  </div>
+
+  <div id="lhArrangeHost"></div>
+
+  <form id="lhArrangeForm">
+
+    <div class="field">
+      <label>Confirmed Date (PKT)</label>
+      <input type="date" id="lhConfirmedDate" required>
+    </div>
+
+    <div class="field">
+      <label>Confirmed Start Time (PKT)</label>
+      <input type="time" id="lhConfirmedTime" required>
+    </div>
+
+    <div class="field">
+      <label>Confirmed End Time (Optional)</label>
+      <input type="time" id="lhConfirmedEnd">
+    </div>
+
+    <div class="field">
+      <label>Admin Remarks</label>
+      <textarea id="lhArrangeRemarks" rows="3"
+        placeholder="Optional remarks"></textarea>
+    </div>
+
+    <div id="lhQuotaNotice" class="notice"></div>
+
+    <button type="submit" id="lhConfirmArranged" class="full">
+      Confirm & Move to Arranged
+    </button>
+
+  </form>
+
+  <div id="lhArrangeStatus" class="muted"></div>
+
+</dialog>
+
+
+<!-- EDIT HOST -->
+
+<dialog id="lhEditDialog">
+
+  <div class="dialog-head">
+    <h2>Edit Live House Host</h2>
+    <button class="secondary"
+      data-close="lhEditDialog">Close</button>
+  </div>
+
+  <form id="lhEditForm">
+
+    <div class="field">
+      <label>Poppo ID</label>
+      <input id="lhEditId" readonly>
+    </div>
+
+    <div class="field">
+      <label>Host Name</label>
+      <input id="lhEditName" required>
+    </div>
+
+    <div class="field">
+      <label>Application Type</label>
+      <input id="lhEditType" required>
+    </div>
+
+    <div class="field">
+      <label>Replace Video (Optional)</label>
+      <input id="lhEditVideo" type="file"
+        accept="video/mp4,video/quicktime,video/webm,video/x-m4v">
+    </div>
+
+    <button type="submit" id="lhSaveEdit" class="full">
+      Save Changes
+    </button>
+
+  </form>
+
+  <div id="lhEditStatus" class="muted"></div>
+
+</dialog>
+
+<dialog id="lhHistoryDialog" style="
+  width:min(900px,94vw);
+  max-height:88vh;
+  overflow:auto;
+  background:#151515;
+  color:#eee;
+  border:1px solid #80651d;
+  border-radius:15px;
+  padding:20px;
+">
+
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+    <h2 style="color:#d4af37;margin:0;">
+      Application History
+    </h2>
+    <button type="button" id="lhHistoryClose" class="secondary">
+      Close
+    </button>
+  </div>
+
+  <div style="
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+    gap:10px;
+    margin:20px 0;
+  ">
+
+    <div>
+      <label>Host Name / ID</label>
+      <input id="lhHistorySearch" placeholder="Search host">
+    </div>
+
+    <div>
+      <label>Status</label>
+      <select id="lhHistoryStatus">
+        <option value="all">All Statuses</option>
+        <option value="applied">Applied</option>
+        <option value="arranged">Arranged</option>
+        <option value="completed">Completed</option>
+        <option value="rejected">Rejected</option>
+        <option value="cancelled">Cancelled</option>
+      </select>
+    </div>
+
+    <div>
+      <label>Applied From</label>
+      <input id="lhHistoryFrom" type="date">
+    </div>
+
+    <div>
+      <label>Applied To</label>
+      <input id="lhHistoryTo" type="date">
+    </div>
+
+  </div>
+
+  <div class="actions">
+    <button type="button" id="lhHistoryFind">
+      Search Records
+    </button>
+
+    <button type="button" id="lhHistoryReset" class="secondary">
+      Clear Filters
+    </button>
+  </div>
+
+  <p id="lhHistoryInfo" style="color:#d4af37;font-size:12px;"></p>
+
+  <div id="lhHistoryList"></div>
+
+  <div style="
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    margin-top:20px;
+  ">
+
+    <button type="button" id="lhHistoryPrev" class="secondary">
+      Previous
+    </button>
+
+    <strong id="lhHistoryPage" style="color:#d4af37;">
+      Page 1
+    </strong>
+
+    <button type="button" id="lhHistoryNext" class="secondary">
+      Next
+    </button>
+
+  </div>
+
+</dialog>
+
+<script src="sending-supabase.js?v=20261214075724"></script>
+<script src="live-house-management.js?v=20261215093554"></script>
+
+</body>
+</html>
