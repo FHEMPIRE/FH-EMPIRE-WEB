@@ -268,7 +268,8 @@
     const original = source;
     const from = Number(start.value);
     const length = Number(end.value) - from;
-    const compress = mode.value === "compress";
+    const whatsapp = mode.value === "whatsapp";
+    const compress = mode.value === "compress" || whatsapp;
 
     let ffmpeg = null;
 
@@ -357,9 +358,9 @@
         const bitrate = Math.max(
           100,
           Math.min(
-            8000,
+            (whatsapp ? 3000 : 8000),
             Math.floor(
-              45 * 1024 * 1024 * 8 / length / 1000 - 128
+              (whatsapp ? 11.5 : 45) * 1024 * 1024 * 8 / length / 1000 - 128
             )
           )
         );
@@ -370,7 +371,11 @@
           "-t", String(length),
           "-map", "0:v:0",
           "-map", "0:a:0?",
-          "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+          "-vf", whatsapp
+            ? (preview.videoHeight > preview.videoWidth
+                ? "scale=720:1280:force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30"
+                : "scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30")
+            : "scale=trunc(iw/2)*2:trunc(ih/2)*2",
           "-c:v", "libx264",
           "-preset", "ultrafast",
           "-b:v", bitrate + "k",
@@ -380,6 +385,15 @@
           "-c:a", "aac",
           "-b:a", "128k"
         ];
+      }
+
+      if (whatsapp) {
+        args.push(
+          "-profile:v", "main",
+          "-level:v", "3.1",
+          "-ac", "2",
+          "-ar", "48000"
+        );
       }
 
       if (outputExt !== "webm") {
@@ -422,7 +436,7 @@
       output = new File(
         [data],
         original.name.replace(/\.[^.]+$/, "") +
-        "-edited." + outputExt,
+        (whatsapp ? "-whatsapp." : "-edited.") + outputExt,
         { type: types[outputExt] }
       );
 
