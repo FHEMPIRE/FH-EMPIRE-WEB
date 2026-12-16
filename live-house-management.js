@@ -1165,9 +1165,51 @@
 
       try {
 
+        const video = $("lhApplyVideo");
+
+        // Prioritize video preview before preparing sharing.
+        if (
+          state.videoSignedUrl &&
+          !video.error &&
+          video.readyState < 2
+        ) {
+          await new Promise(resolve => {
+            const done = () => {
+              clearTimeout(timer);
+              video.removeEventListener("loadeddata", done);
+              video.removeEventListener("error", done);
+              controller.signal.removeEventListener("abort", done);
+              resolve();
+            };
+
+            const timer = setTimeout(done, 5000);
+
+            video.addEventListener("loadeddata", done);
+            video.addEventListener("error", done);
+            controller.signal.addEventListener("abort", done);
+
+            video.preload = "auto";
+
+            if (video.readyState >= 2 ||
+                controller.signal.aborted) done();
+          });
+        }
+
+        if (!isCurrent()) return;
+
+        message(
+          "lhApplyStatus",
+          video.readyState >= 2
+            ? "Preview ready. Preparing WhatsApp sharing..."
+            : "Preparing saved video..."
+        );
+
         const response = await storageRequest(
           `object/authenticated/${BUCKET}/${storagePath(host.video_path)}`,
-          { signal: controller.signal }
+          {
+            signal: controller.signal,
+            priority: "low"
+          }
         );
 
         const blob = await response.blob();
@@ -1180,8 +1222,7 @@
         state.videoUrl = URL.createObjectURL(blob);
 
         if (
-          !state.videoSignedUrl ||
-          $("lhApplyVideo").error
+          !state.videoSignedUrl || $("lhApplyVideo").error || $("lhApplyVideo").readyState < 2
         ) {
           $("lhApplyVideo").src = state.videoUrl;
         }
