@@ -20,6 +20,7 @@
     profile: null,
     videoBlob: null,
     videoUrl: null,
+    videoSignedUrl: null,
     busy: false
   };
 
@@ -212,6 +213,112 @@
     );
   }
 
+  // Host and application time preferences use the same PKT fields.
+  const TIME_MODES = [
+    "any_time", "preferred_time", "preferred_or_any", "time_range"
+  ];
+
+  function timeInputValue(value) {
+    const text = String(value ?? "").slice(0, 5);
+    return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(text) ? text : "";
+  }
+
+  function readTimePreference(prefix) {
+    const mode = $(prefix + "TimePreference").value;
+
+    if (!TIME_MODES.includes(mode)) {
+      throw new Error("Select a valid time preference.");
+    }
+
+    const time = mode === "any_time"
+      ? null
+      : timeInputValue($(prefix + "PreferredTime").value);
+
+    const end = mode === "time_range"
+      ? timeInputValue($(prefix + "PreferredTimeEnd").value)
+      : null;
+
+    if (mode !== "any_time" && !time) {
+      throw new Error("Select preferred time.");
+    }
+
+    if (mode === "time_range" && (!end || end <= time)) {
+      throw new Error("End time must be later than start time (same day).");
+    }
+
+    return {
+      time_preference: mode,
+      preferred_time: time,
+      preferred_time_end: end
+    };
+  }
+
+  function updateTimeFields(prefix) {
+    const mode = $(prefix + "TimePreference").value;
+    const needsTime = mode !== "any_time";
+    const isRange = mode === "time_range";
+
+    $(prefix + "PreferredTimeField").hidden = !needsTime;
+    $(prefix + "PreferredTime").disabled = !needsTime;
+    $(prefix + "PreferredTime").required = needsTime;
+
+    $(prefix + "PreferredTimeLabel").textContent =
+      isRange ? "From" : "Preferred Time";
+
+    $(prefix + "PreferredTimeEndField").hidden = !isRange;
+    $(prefix + "PreferredTimeEnd").disabled = !isRange;
+    $(prefix + "PreferredTimeEnd").required = isRange;
+  }
+
+  function setTimePreference(prefix, prefs = {}) {
+    const mode = TIME_MODES.includes(prefs.time_preference)
+      ? prefs.time_preference
+      : "preferred_time";
+
+    $(prefix + "TimePreference").value = mode;
+    $(prefix + "PreferredTime").value =
+      timeInputValue(prefs.preferred_time) ||
+      (mode === "time_range" ? "" : "21:00");
+    $(prefix + "PreferredTimeEnd").value =
+      timeInputValue(prefs.preferred_time_end) ||
+      (mode === "time_range" ? "" : "23:00");
+
+    updateTimeFields(prefix);
+  }
+
+  function formatTimePreference(prefs = {}) {
+    const mode = TIME_MODES.includes(prefs.time_preference)
+      ? prefs.time_preference
+      : "preferred_time";
+
+    if (mode === "any_time") return "Any available time";
+
+    const time = timeInputValue(prefs.preferred_time) ||
+      (mode === "time_range" ? "" : "21:00");
+
+    if (mode === "time_range") {
+      const end = timeInputValue(prefs.preferred_time_end);
+      if (!time || !end || end <= time) return "Time range not set";
+
+      return "Any available time between " +
+        displayTime(time) + " and " + displayTime(end);
+    }
+
+    return displayTime(time) +
+      (mode === "preferred_or_any" ? " or any available time" : "");
+  }
+
+  ["lhRegister", "lhEdit"].forEach(prefix => {
+    $(prefix + "TimePreference").addEventListener("change", () => {
+      updateTimeFields(prefix);
+    });
+    updateTimeFields(prefix);
+  });
+
+  $("lhRegisterForm").addEventListener("reset", () => {
+    setTimeout(() => updateTimeFields("lhRegister"), 0);
+  });
+
   function displaySchedule(value) {
     if (!value) return "-";
 
@@ -335,6 +442,91 @@
     }
   }
 
+  const FH_LH_VIDEO_CACHE = "fh-live-house-private-v1";
+  const FH_LH_CACHE_LIMIT = 300 * 1024 * 1024;
+
+  function fhVideoCacheKey(path) {
+    return new Request(
+      new URL(
+        "./__fh_video_cache__/" + encodeURIComponent(path),
+        location.href
+      ).href
+    );
+  }
+
+  async function fhGetCachedVideo(path) {
+    try {
+      const cache = await caches.open(FH_LH_VIDEO_CACHE);
+      const saved = await cache.match(fhVideoCacheKey(path));
+
+      if (!saved) return null;
+
+      const blob = await saved.blob();
+
+      return blob.size ? blob : null;
+
+    } catch {
+      return null;
+    }
+  }
+
+  async function fhCacheVideo(path, blob) {
+    try {
+
+      if (!blob || !blob.size ||
+          blob.size > FH_LH_CACHE_LIMIT) return;
+
+      const cache = await caches.open(FH_LH_VIDEO_CACHE);
+
+      await cache.put(
+        fhVideoCacheKey(path),
+        new Response(blob, {
+          headers: {
+            "Content-Type": blob.type || "video/mp4",
+            "X-FH-Video-Size": String(blob.size),
+            "X-FH-Saved-At": String(Date.now())
+          }
+        })
+      );
+
+      const entries = [];
+
+      for (const key of await cache.keys()) {
+
+        const response = await cache.match(key);
+
+        if (!response) continue;
+
+        entries.push({
+          key,
+          size: Number(
+            response.headers.get("X-FH-Video-Size") || 0
+          ),
+          time: Number(
+            response.headers.get("X-FH-Saved-At") || 0
+          )
+        });
+      }
+
+      entries.sort((a, b) => a.time - b.time);
+
+      let total = entries.reduce(
+        (sum, item) => sum + item.size, 0
+      );
+
+      for (const item of entries) {
+
+        if (total <= FH_LH_CACHE_LIMIT) break;
+
+        await cache.delete(item.key);
+        total -= item.size;
+      }
+
+    } catch (error) {
+      console.warn("Local video cache unavailable.");
+    }
+  }
+
   async function uploadVideo(id, file) {
     validateVideo(file);
 
@@ -362,6 +554,8 @@
       }
     );
 
+    await fhCacheVideo(path, file);
+
     return path;
   }
 
@@ -377,7 +571,12 @@
     return response.blob();
   }
 
+  let applyVideoController = null;
+
   function releaseVideo() {
+    applyVideoController?.abort();
+    applyVideoController = null;
+    state.videoSignedUrl = null;
     $("lhApplyVideo").pause();
     $("lhApplyVideo").removeAttribute("src");
     $("lhApplyVideo").load();
@@ -520,6 +719,7 @@
         throw new Error("Host already registered. Use Edit Host.");
       }
 
+      const preferences = readTimePreference("lhRegister");
       validateVideo(file);
 
       message("lhRegisterStatus", "Uploading private video...");
@@ -538,6 +738,7 @@
           video_path: path,
           video_name: file.name,
           application_type: type,
+          preferences,
           is_active: true
         });
       } catch (error) {
@@ -665,7 +866,12 @@
       card.append(
         quota,
         progress,
-        element("div", `Pending Applications: ${pending}`, "muted")
+        element("div", `Pending Applications: ${pending}`, "muted"),
+        element(
+          "div",
+          "Time: " + formatTimePreference(host.preferences || {}) + " (PKT)",
+          "muted"
+        )
       );
 
       if (count >= 2) {
@@ -739,21 +945,15 @@
     }
 
     const dateMode = $("lhDatePreference").value;
-    const timeMode = $("lhTimePreference").value;
+    const timePreference = readTimePreference("lh");
 
     const needsDate = [
       "preferred_date",
       "preferred_or_any"
     ].includes(dateMode);
 
-    const needsTime = timeMode !== "any_time";
-
     const date = needsDate
       ? $("lhPreferredDate").value
-      : null;
-
-    const time = needsTime
-      ? $("lhPreferredTime").value
       : null;
 
     const type = $("lhApplyType").value.trim();
@@ -764,10 +964,6 @@
 
     if (needsDate && !date) {
       throw new Error("Select preferred date.");
-    }
-
-    if (needsTime && !time) {
-      throw new Error("Select preferred time.");
     }
 
     if (date && date < pakistanDate()) {
@@ -795,17 +991,7 @@
           " or any available date";
     }
 
-    let timeText;
-
-    if (timeMode === "any_time") {
-      timeText = "Any available time";
-    } else if (timeMode === "preferred_time") {
-      timeText = displayTime(time);
-    } else {
-      timeText =
-        displayTime(time) +
-        " or any available time";
-    }
+    const timeText = formatTimePreference(timePreference);
 
     const caption = [
       "🎬 *APPLICATION FOR LIVE HOUSE* 🎬",
@@ -825,8 +1011,7 @@
       application_type: type,
       date_preference: dateMode,
       preferred_date: date,
-      time_preference: timeMode,
-      preferred_time: time,
+      ...timePreference,
       application_message: caption
     };
   }
@@ -837,8 +1022,7 @@
     $("lhPreferredDateField").hidden =
       !["preferred_date", "preferred_or_any"].includes(dateMode);
 
-    $("lhPreferredTimeField").hidden =
-      $("lhTimePreference").value === "any_time";
+    updateTimeFields("lh");
 
     try {
       const details = applicationDetails();
@@ -888,11 +1072,7 @@
         ? prefs.preferred_date
         : pakistanDate();
 
-    $("lhTimePreference").value =
-      prefs.time_preference || "preferred_time";
-
-    $("lhPreferredTime").value =
-      (prefs.preferred_time || "21:00").slice(0, 5);
+    setTimePreference("lh", prefs);
 
     $("lhDownloadVideo").disabled = true;
 
@@ -903,23 +1083,132 @@
     $("lhApplyDialog").showModal();
 
     try {
-      const blob = await downloadBlob(host.video_path);
+      const controller = new AbortController();
+      applyVideoController = controller;
 
-      if (
-        !$("lhApplyDialog").open ||
-        state.selectedHost !== host
-      ) return;
+      const isCurrent = () =>
+        !controller.signal.aborted &&
+        $("lhApplyDialog").open &&
+        state.selectedHost === host;
 
-      state.videoBlob = blob;
-      state.videoUrl = URL.createObjectURL(blob);
+      const cachedVideo = await fhGetCachedVideo(
+        host.video_path
+      );
 
-      $("lhApplyVideo").src = state.videoUrl;
+      if (!isCurrent()) return;
 
-      $("lhDownloadVideo").disabled = false;
+      if (cachedVideo) {
 
-      updatePreview();
+        state.videoBlob = cachedVideo;
 
-      message("lhApplyStatus", "Video ready.");
+        state.videoUrl =
+          URL.createObjectURL(cachedVideo);
+
+        $("lhApplyVideo").src = state.videoUrl;
+
+        $("lhDownloadVideo").disabled = false;
+
+        updatePreview();
+
+        message(
+          "lhApplyStatus",
+          "Video ready from local cache."
+        );
+
+        return;
+      }
+
+
+      try {
+
+        const response = await storageRequest(
+          `object/sign/${BUCKET}/${storagePath(host.video_path)}`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              expiresIn: 900
+            }),
+            signal: controller.signal
+          }
+        );
+
+        const data = await response.json();
+
+        if (!isCurrent()) return;
+
+        if (!data.signedURL ||
+            !data.signedURL.startsWith("/object/sign/")) {
+          throw new Error("Invalid video URL.");
+        }
+
+        state.videoSignedUrl =
+          `${FH_SUPABASE_URL}/storage/v1${data.signedURL}`;
+
+        $("lhApplyVideo").preload = "metadata";
+        $("lhApplyVideo").src = state.videoSignedUrl;
+
+        $("lhDownloadVideo").disabled = false;
+
+        message(
+          "lhApplyStatus",
+          "Loading preview. Preparing video sharing..."
+        );
+
+      } catch (error) {
+        if (!isCurrent()) return;
+
+        console.warn("Using standard video loading.");
+      }
+
+      try {
+
+        const response = await storageRequest(
+          `object/authenticated/${BUCKET}/${storagePath(host.video_path)}`,
+          { signal: controller.signal }
+        );
+
+        const blob = await response.blob();
+
+        if (!isCurrent()) return;
+
+        state.videoBlob = blob;
+
+        void fhCacheVideo(host.video_path, blob);
+        state.videoUrl = URL.createObjectURL(blob);
+
+        if (
+          !state.videoSignedUrl ||
+          $("lhApplyVideo").error
+        ) {
+          $("lhApplyVideo").src = state.videoUrl;
+        }
+
+        $("lhDownloadVideo").disabled = false;
+
+        updatePreview();
+
+        message("lhApplyStatus", "Video ready.");
+
+      } catch (error) {
+
+        if (!isCurrent()) return;
+
+        if (state.videoSignedUrl) {
+
+          message(
+            "lhApplyStatus",
+            "Preview available. Sharing unavailable. Reopen to retry.",
+            true
+          );
+
+          return;
+        }
+
+        throw error;
+      }
 
     } catch (error) {
       if (
@@ -936,7 +1225,8 @@
     "lhDatePreference",
     "lhPreferredDate",
     "lhTimePreference",
-    "lhPreferredTime"
+    "lhPreferredTime",
+    "lhPreferredTimeEnd"
   ].forEach(id => {
     $(id).addEventListener("input", updatePreview);
     $(id).addEventListener("change", updatePreview);
@@ -975,11 +1265,22 @@
   });
 
   $("lhDownloadVideo").addEventListener("click", () => {
-    if (!state.videoUrl || !state.selectedHost) return;
+    if ((!state.videoUrl && !state.videoSignedUrl) || !state.selectedHost) return;
 
     const link = document.createElement("a");
 
-    link.href = state.videoUrl;
+    if (state.videoUrl) {
+      link.href = state.videoUrl;
+    } else {
+      const url = new URL(state.videoSignedUrl);
+
+      url.searchParams.set(
+        "download",
+        state.selectedHost.video_name || "live-house.mp4"
+      );
+
+      link.href = url.href;
+    }
     link.download =
       state.selectedHost.video_name || "live-house.mp4";
 
@@ -1076,10 +1377,12 @@
               encodeURIComponent(details.poppo_id),
             {
               preferences: {
+                ...(state.selectedHost?.preferences || {}),
                 date_preference: details.date_preference,
                 preferred_date: details.preferred_date,
                 time_preference: details.time_preference,
-                preferred_time: details.preferred_time
+                preferred_time: details.preferred_time,
+                preferred_time_end: details.preferred_time_end
               },
               updated_at: new Date().toISOString()
             }
@@ -1136,7 +1439,9 @@
     $("lhConfirmedTime").value =
       app.confirmed_start
         ? pakistanTime(app.confirmed_start)
-        : (app.preferred_time || "21:00").slice(0, 5);
+        : app.time_preference === "time_range"
+          ? ""
+          : (app.preferred_time || "21:00").slice(0, 5);
 
     $("lhConfirmedEnd").value =
       app.confirmed_end
@@ -1548,6 +1853,7 @@
     $("lhEditName").value = host.host_name;
     $("lhEditType").value = host.application_type;
     $("lhEditVideo").value = "";
+    setTimePreference("lhEdit", host.preferences || {});
 
     message("lhEditStatus", "");
 
@@ -1575,6 +1881,10 @@
       const data = {
         host_name: name,
         application_type: type,
+        preferences: {
+          ...(host.preferences || {}),
+          ...readTimePreference("lhEdit")
+        },
         updated_at: new Date().toISOString()
       };
 
@@ -1775,6 +2085,18 @@
         event.preventDefault();
       }
     });
+  });
+
+  $("lhApplyVideo").addEventListener("error", () => {
+    const video = $("lhApplyVideo");
+    if (
+      $("lhApplyDialog").open &&
+      state.videoSignedUrl &&
+      state.videoUrl &&
+      video.src !== state.videoUrl
+    ) {
+      video.src = state.videoUrl;
+    }
   });
 
   $("lhApplyDialog").addEventListener("close", () => {

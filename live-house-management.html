@@ -296,6 +296,41 @@ dialog::backdrop {
 
 .field { margin-bottom: 15px; }
 
+.lh-time-preference {
+  min-width: 0;
+  margin: 16px 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #111;
+}
+
+.lh-time-preference legend {
+  color: var(--gold);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 0 7px;
+}
+
+.lh-time-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.lh-time-grid .lh-time-mode {
+  grid-column: 1 / -1;
+}
+
+.lh-time-grid input,
+.lh-time-grid select {
+  min-width: 0;
+}
+
+@media (max-width: 380px) {
+  .lh-time-grid { grid-template-columns: 1fr; }
+}
+
 video {
   width: 100%;
   max-height: 340px;
@@ -512,6 +547,29 @@ video {
 
       </div>
 
+      <fieldset class="lh-time-preference">
+        <legend>Time Preference (PKT)</legend>
+        <div class="lh-time-grid">
+          <div class="lh-time-mode">
+            <label for="lhRegisterTimePreference">Availability</label>
+            <select id="lhRegisterTimePreference">
+              <option value="any_time">Any available time</option>
+              <option value="preferred_time" selected>Preferred time only</option>
+              <option value="preferred_or_any">Preferred time or any available time</option>
+              <option value="time_range">Any time between selected hours</option>
+            </select>
+          </div>
+          <div id="lhRegisterPreferredTimeField">
+            <label id="lhRegisterPreferredTimeLabel" for="lhRegisterPreferredTime">Preferred Time</label>
+            <input type="time" id="lhRegisterPreferredTime" value="21:00">
+          </div>
+          <div id="lhRegisterPreferredTimeEndField" hidden>
+            <label for="lhRegisterPreferredTimeEnd">To</label>
+            <input type="time" id="lhRegisterPreferredTimeEnd" value="23:00" disabled>
+          </div>
+        </div>
+      </fieldset>
+
       <div class="actions">
         <button type="button" id="lhLookup" class="secondary">
           Fetch Poppo Profile
@@ -615,25 +673,28 @@ video {
     <input type="date" id="lhPreferredDate">
   </div>
 
-  <div class="field">
-    <label>Time Preference (PKT)</label>
-    <select id="lhTimePreference">
-      <option value="any_time">
-        Any available time
-      </option>
-      <option value="preferred_time">
-        Preferred time only
-      </option>
-      <option value="preferred_or_any">
-        Preferred time or any available time
-      </option>
-    </select>
-  </div>
-
-  <div class="field" id="lhPreferredTimeField" hidden>
-    <label>Preferred Time</label>
-    <input type="time" id="lhPreferredTime" value="21:00">
-  </div>
+  <fieldset class="lh-time-preference">
+    <legend>Time Preference (PKT)</legend>
+    <div class="lh-time-grid">
+      <div class="lh-time-mode">
+        <label for="lhTimePreference">Availability</label>
+        <select id="lhTimePreference">
+          <option value="any_time">Any available time</option>
+          <option value="preferred_time" selected>Preferred time only</option>
+          <option value="preferred_or_any">Preferred time or any available time</option>
+          <option value="time_range">Any time between selected hours</option>
+        </select>
+      </div>
+      <div id="lhPreferredTimeField">
+        <label id="lhPreferredTimeLabel" for="lhPreferredTime">Preferred Time</label>
+        <input type="time" id="lhPreferredTime" value="21:00">
+      </div>
+      <div id="lhPreferredTimeEndField" hidden>
+        <label for="lhPreferredTimeEnd">To</label>
+        <input type="time" id="lhPreferredTimeEnd" value="23:00" disabled>
+      </div>
+    </div>
+  </fieldset>
 
   <div class="field">
     <label>Application Preview</label>
@@ -745,6 +806,29 @@ video {
       <label>Application Type</label>
       <input id="lhEditType" required>
     </div>
+
+    <fieldset class="lh-time-preference">
+      <legend>Time Preference (PKT)</legend>
+      <div class="lh-time-grid">
+        <div class="lh-time-mode">
+          <label for="lhEditTimePreference">Availability</label>
+          <select id="lhEditTimePreference">
+            <option value="any_time">Any available time</option>
+            <option value="preferred_time" selected>Preferred time only</option>
+            <option value="preferred_or_any">Preferred time or any available time</option>
+            <option value="time_range">Any time between selected hours</option>
+          </select>
+        </div>
+        <div id="lhEditPreferredTimeField">
+          <label id="lhEditPreferredTimeLabel" for="lhEditPreferredTime">Preferred Time</label>
+          <input type="time" id="lhEditPreferredTime" value="21:00">
+        </div>
+        <div id="lhEditPreferredTimeEndField" hidden>
+          <label for="lhEditPreferredTimeEnd">To</label>
+          <input type="time" id="lhEditPreferredTimeEnd" value="23:00" disabled>
+        </div>
+      </div>
+    </fieldset>
 
     <div class="field">
       <label>Replace Video (Optional)</label>
@@ -1037,7 +1121,8 @@ video {
 
 <script src="sending-supabase.js?v=20261214075724"></script>
 <script src="live-house-video-editor.js?v=1"></script>
-<script src="live-house-management.js?v=20261215093554"></script>
+<script src="live-house-management.js?v=20261216083400"></script>
 
+<script src="live-house-time-picker.js?v=1"></script>
 </body>
 </html>
