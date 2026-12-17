@@ -165,7 +165,92 @@
     }
   }
 
-  window.fhCreatePoppoProfile = function(host) {
+  const fhAvatarCache = new Map();
+const fhAvatarPending = new Map();
+
+const fhAvatarLanes = [
+  Promise.resolve(),
+  Promise.resolve(),
+  Promise.resolve()
+];
+
+let fhAvatarLane = 0;
+
+function fhGetBackupAvatar(id, source) {
+
+  if (fhAvatarCache.has(source)) {
+    return Promise.resolve(fhAvatarCache.get(source));
+  }
+
+  if (fhAvatarPending.has(source)) {
+    return fhAvatarPending.get(source);
+  }
+
+  const lane = fhAvatarLane++ % 3;
+
+  const job = fhAvatarLanes[lane].then(async () => {
+
+    try {
+
+      const token = localStorage.getItem(
+        "fh_admin_access_token"
+      );
+
+      if (!token) return null;
+
+      const response = await fetch(API, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          poppoId: id,
+          avatarFallback: true
+        }),
+        signal: AbortSignal.timeout(25000)
+      });
+
+      if (!response.ok) return null;
+
+      const data = await response.json();
+
+      if (
+        !data.success ||
+        String(data.id) !== String(id) ||
+        data.avatar_url !== source ||
+        typeof data.avatar_data_url !== "string" ||
+        !/^data:image\/(jpeg|png|webp|gif);base64,/.test(
+          data.avatar_data_url
+        ) ||
+        data.avatar_data_url.length > 700000
+      ) return null;
+
+      fhAvatarCache.set(source, data.avatar_data_url);
+
+      if (fhAvatarCache.size > 100) {
+        fhAvatarCache.delete(
+          fhAvatarCache.keys().next().value
+        );
+      }
+
+      return data.avatar_data_url;
+
+    } catch {
+      return null;
+    }
+
+  });
+
+  fhAvatarLanes[lane] = job;
+  fhAvatarPending.set(source, job);
+
+  job.then(() => fhAvatarPending.delete(source));
+
+  return job;
+}
+
+window.fhCreatePoppoProfile = function(host) {
 
     const id = String(host.id);
 
@@ -202,15 +287,81 @@
       "width:100%;height:100%;object-fit:cover;" +
       "display:none;";
 
-    avatar.onload = () => {
-      avatar.style.display = "block";
-      fallback.style.display = "none";
-    };
+    let avatarSource = "";
+let avatarTimer = null;
+let avatarReady = false;
+let avatarBackupStarted = false;
+let avatarVersion = 0;
 
-    avatar.onerror = () => {
-      avatar.style.display = "none";
-      fallback.style.display = "block";
-    };
+async function loadAvatarBackup() {
+
+  if (
+    avatarReady ||
+    avatarBackupStarted ||
+    !avatarSource ||
+    !wrapper.isConnected
+  ) return;
+
+  avatarBackupStarted = true;
+
+  const version = avatarVersion;
+  const source = avatarSource;
+
+  const backup = await fhGetBackupAvatar(id, source);
+
+  if (
+    avatarVersion !== version ||
+    !wrapper.isConnected
+  ) return;
+
+  if (backup && !avatarReady) {
+    avatar.src = backup;
+  } else if (!backup) {
+    avatarBackupStarted = false;
+  }
+}
+
+function setAvatarSource(source) {
+
+  if (
+    source === avatarSource &&
+    (avatarReady || avatarTimer || avatarBackupStarted)
+  ) return;
+
+  avatarVersion++;
+  avatarSource = source;
+  avatarBackupStarted = false;
+  avatarReady = false;
+
+  clearTimeout(avatarTimer);
+
+  avatarTimer = setTimeout(() => {
+    avatarTimer = null;
+    void loadAvatarBackup();
+  }, 4500);
+
+  avatar.src = source;
+}
+
+avatar.onload = () => {
+  clearTimeout(avatarTimer);
+  avatarTimer = null;
+  avatarReady = true;
+
+  avatar.style.display = "block";
+  fallback.style.display = "none";
+};
+
+avatar.onerror = () => {
+  clearTimeout(avatarTimer);
+  avatarTimer = null;
+  avatarReady = false;
+
+  avatar.style.display = "none";
+  fallback.style.display = "block";
+
+  void loadAvatarBackup();
+};
 
     link.append(fallback, avatar);
 
@@ -251,11 +402,10 @@
           "https://static.pp-static.com/image/"
         )
       ) {
-        avatar.src = data.avatar_url;
+        setAvatarSource(data.avatar_url);
       }
 
-      if (data.user_status === 3 ||
-          data.user_status === 8) {
+      if ([3, 6, 8].includes(Number(data.user_status))) {
 
         const wave = document.createElement("span");
         wave.className = "fh-poppo-wave";
@@ -264,7 +414,7 @@
           wave.append(document.createElement("i"));
         }
 
-        const live = data.user_status === 3;
+        const live = Number(data.user_status) === 3;
 
         status.style.color =
           live ? "#c084fc" : "#fb923c";
@@ -272,7 +422,11 @@
         status.append(
           wave,
           document.createTextNode(
-            live ? "LIVE NOW" : "IN PARTY"
+            live
+  ? "LIVE NOW"
+  : Number(data.user_status) === 6
+    ? "PARTY"
+    : "ON PARTY MIC"
           )
         );
 
@@ -280,10 +434,17 @@
 
         status.style.color = "#9ca3af";
 
-        status.textContent =
-          data.user_status === 1
-            ? "● NOT LIVE / PARTY"
-            : "● STATUS UNKNOWN";
+        status.style.color =
+  Number(data.user_status) === 2
+    ? "#4ade80"
+    : "#9ca3af";
+
+status.textContent =
+  Number(data.user_status) === 2
+    ? "\u25CF ONLINE"
+    : Number(data.user_status) === 1
+      ? "\u25CF NOT LIVE / PARTY"
+      : "\u25CF STATUS UNKNOWN";
       }
 
       const date = new Date(data.checked_at);
