@@ -3901,15 +3901,13 @@ try {
       0
     );
 
-  const receivingTarget = Number(
-    weeklyRecord
-      ? weeklyRecord.receiving_target
-      : host.receivingTarget
-  ) * 10000;
+  const receivingTarget = Math.round(
+  Number(weeklyRecord?.receiving_target ?? host.receivingTarget) * 10000
+);
 
   if (
     receivingTarget > 0 &&
-    totalReceivingPoints >= receivingTarget
+    Math.round(totalReceivingPoints) >= receivingTarget
   ) {
     sendingStatus = "✅ Task Complete";
     sendingStatusColor = "#4ade80";

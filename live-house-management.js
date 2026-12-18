@@ -767,6 +767,42 @@
   // ==========================================
 
   function hostIdentity(host) {
+
+    // FH_LIVE_HOUSE_SHARED_PROFILE_V1
+    if (typeof window.fhCreatePoppoProfile === "function") {
+      try {
+        const profile = window.fhCreatePoppoProfile({
+          ...host,
+          id: String(host.poppo_id),
+          name: host.host_name,
+          nickname: host.host_name,
+          avatar: host.avatar_url,
+          avatar_url: host.avatar_url
+        });
+
+        if (profile instanceof HTMLElement) {
+          const box = element("div", undefined, "identity");
+
+          box.style.cssText =
+            "flex-direction:column;align-items:flex-start;gap:4px;";
+
+          const title = element("div");
+
+          title.append(
+            element("strong", host.host_name, "host-name"),
+            element("div", "Poppo ID: " + host.poppo_id, "muted"),
+            element("div", host.video_path ? "Video Saved" : "No Video", "muted")
+          );
+
+          box.append(title, profile);
+
+          return box;
+        }
+      } catch (error) {
+        console.warn("Shared profile unavailable:", error);
+      }
+    }
+
     const wrapper = element("div", undefined, "identity");
 
     const link = element("a");
@@ -813,6 +849,65 @@
     wrapper.append(link, details);
 
     return wrapper;
+  }
+
+
+  async function refreshLiveHouseProfile(host) {
+    if (state.busy) return;
+
+    state.busy = true;
+
+    try {
+      message("lhStatus", "Refreshing Poppo profile...");
+
+      const id = String(host.poppo_id);
+      const profile = await fetchProfile(id);
+      const name = String(profile.nickname || "").trim();
+
+      if (!name) {
+        throw new Error("Poppo name unavailable; old profile kept.");
+      }
+
+      const data = { host_name: name };
+
+      if (
+        typeof profile.avatar_url === "string" &&
+        profile.avatar_url.startsWith(
+          "https://static.pp-static.com/image/"
+        )
+      ) {
+        data.avatar_url = profile.avatar_url;
+      }
+
+      if (
+        name !== host.host_name ||
+        (data.avatar_url && data.avatar_url !== host.avatar_url)
+      ) {
+        data.updated_at = new Date().toISOString();
+
+        await updateRow(
+          HOSTS,
+          "poppo_id=eq." + encodeURIComponent(id),
+          data
+        );
+
+        Object.assign(host, data);
+      }
+
+      renderHosts();
+      renderApplications();
+
+      message("lhStatus", "Profile refreshed successfully: " + name);
+
+    } catch (error) {
+      message(
+        "lhStatus",
+        error.message || "Profile refresh failed.",
+        true
+      );
+    } finally {
+      state.busy = false;
+    }
   }
 
   function renderHosts() {
@@ -925,6 +1020,7 @@
       }
 
       actions.append(
+        button("Refresh Profile", () => refreshLiveHouseProfile(host)),
         button("Edit Host", () => openEdit(host)),
         button("History", () => openHistory("all", host.poppo_id)));
 

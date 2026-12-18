@@ -5526,7 +5526,35 @@ copySenderButton.addEventListener("click", async () => {
 
   }
 
-  input.addEventListener("input", updatePreview);
+  input.addEventListener("input", () => {
+  const oldValue = input.value;
+  const cursor = input.selectionStart ?? oldValue.length;
+
+  const digitsBeforeCursor =
+    oldValue.slice(0, cursor).replace(/\D/g, "").length;
+
+  const digits = oldValue.replace(/\D/g, "");
+
+  const formatted =
+    digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+  input.value = formatted;
+
+  let newCursor = 0;
+  let digitCount = 0;
+
+  while (
+    newCursor < formatted.length &&
+    digitCount < digitsBeforeCursor
+  ) {
+    if (/\d/.test(formatted[newCursor])) digitCount++;
+    newCursor++;
+  }
+
+  input.setSelectionRange(newCursor, newCursor);
+
+  updatePreview();
+});
 
   copy.onclick = async () => {
 
