@@ -77,6 +77,64 @@
       inferred_reward:e.anchor?actual-n(e.anchor.actual_points)-e.paid-e.gifts+e.withdrawn:null,
       difference_points:e.anchor?actual-e.estimated:null,notes};
   }
+  // FH-REWARD-TRACE-V1: explain possible missing reward hours without changing the ledger.
+  function rewardHours(reward) {
+    if(reward===800)return [{kind:'party',rate:800,hours:1}];
+    const level=LEVELS.find(r=>r[1]+1600===reward);
+    if(!level)return null;
+    const hours=['S','A'].includes(level[2])?4:['H','I'].includes(level[2])?2:3;
+    return [{kind:'live',rate:level[1]/hours,hours},{kind:'party',rate:800,hours:2}];
+  }
+  function rewardTrace(data,id,prior,endDate,endReward,expectedSince,difference) {
+    if(difference==null)return null;
+    if(difference===0)return {title:'Balance matches estimate',lines:[]};
+    if(difference>0)return {title:'Extra points: +'+points(difference),lines:['Not necessarily a reward; check other credits or adjustments.']};
+    const missing=-difference;
+    const title='Shortfall: '+points(missing)+' pts ($'+money(missing/10000)+')';
+    const unknown=message=>({title,lines:[message]});
+    if(!prior||!validDate(prior.balance_date)||!validDate(endDate)||prior.balance_date>=endDate)
+      return unknown('No full-day reward interval since the previous check. Check same-day claims and other balance changes.');
+    const span=Math.round((Date.parse(endDate)-Date.parse(prior.balance_date))/DAY);
+    if(span>7)return unknown('Check spans more than 7 days; individual reward hours cannot be reliably traced.');
+    const groups=new Map();let total=0;
+    for(let d=shift(prior.balance_date,1);d<=endDate;d=shift(d,1)){
+      const amount=d===endDate?Number(endReward):dayData(data,id,d).reward;
+      const tasks=rewardHours(amount);
+      if(!tasks)return unknown('Reward level could not be identified from the saved calculation.');
+      total+=amount;
+      for(const t of tasks){
+        const k=t.kind+':'+t.rate;
+        const group=groups.get(k)||{...t,hours:0};group.hours+=t.hours;groups.set(k,group);
+      }
+    }
+    if(total!==Number(expectedSince))return unknown('Reward estimates changed since the last check. An exact missing-hours breakdown is not reliable.');
+    if(missing>total)return unknown('Shortfall exceeds the expected rewards. Check gifts, withdrawals and other adjustments.');
+    const list=[...groups.values()].sort((a,b)=>b.rate-a.rate),matches=[];
+    const capacity=Array(list.length+1).fill(0);
+    for(let i=list.length-1;i>=0;i--)capacity[i]=capacity[i+1]+list[i].rate*list[i].hours;
+    let budget=20000,limited=false;
+    function search(i,left,parts){
+      if(--budget<0||matches.length>=5){limited=true;return;}
+      if(left<0||left>capacity[i])return;
+      if(i===list.length){if(left===0)matches.push(parts.join(' + '));return;}
+      const t=list[i];
+      for(let h=Math.min(t.hours,Math.floor(left/t.rate));h>=0;h--){
+        if(limited)break;
+        search(i+1,left-h*t.rate,h?[...parts,h+' hour'+(h===1?'':'s')+' '+t.kind+' ('+points(h*t.rate)+' pts)']:parts);
+      }
+    }
+    search(0,missing,[]);
+    if(!matches.length)return unknown(limited?'No exact match found within the search limit.':'No exact reward-hour match. Check other credits, withdrawals or adjustments.');
+    return {title,lines:['Possible missed / pending reward'+(matches.length>1?' combinations':':'),
+      ...matches.map(v=>v+' missing'),...(limited?['Additional combinations may exist.']:[]),
+      'Based on expected full-day rewards, not proof of missed tasks.'+(span>1?' Multiple dates are included.':'')]};
+  }
+  function traceSaved(data,id,record){
+    if(!record||!record.previous_check_id||record.difference_points==null)return null;
+    const prior=data.checks.find(r=>same(r,id)&&r.id===record.previous_check_id);
+    return rewardTrace(data,id,prior,record.balance_date,record.day_expected_reward,
+      record.expected_reward_since,Number(record.difference_points));
+  }
   function summary(data,ids,from,to){
     const allowed=new Set(ids.map(String)), includes=(r,key)=>allowed.has(String(r.host_poppo_id))&&date(r[key])>=from&&date(r[key])<=to;
     const paid=data.paid.filter(r=>includes(r,'sending_date'));
@@ -91,7 +149,7 @@
       gross:sum(recovery,r=>n(r.gross_points)),usd:sum(recovery,r=>n(r.net_usd)),coins:sum(recovery,r=>n(r.recovered_coins)),
       cash,expense,cost,net:cost==null?null:Math.round((cash-cost-expense)*100)/100,checks:checks.length};
   }
-  if(typeof module!=='undefined'&&module.exports)module.exports={dayData,estimate,checkPayload,summary,parsePoints,parseCash,latest};
+  if(typeof module!=='undefined'&&module.exports)module.exports={dayData,estimate,checkPayload,summary,parsePoints,parseCash,latest,rewardTrace,traceSaved,rewardHours};
   if(typeof document==='undefined')return;
   const state={data:null,request:null,error:'',loaded:0,pending:new Map()};
   const cards=new Map();
@@ -100,6 +158,13 @@
   const boxCss='background:#191919;border:1px solid #544622;border-radius:10px;padding:12px;margin-bottom:12px;text-align:left;font-size:13px;color:#eee;';
   const button=(text,fn,primary=false)=>{const b=el('button',text,'border:1px solid #766025;border-radius:7px;padding:9px 10px;cursor:pointer;width:auto;background:'+(primary?'#e8bf34;color:#131313':'#272315;color:#f4d471')+';font-weight:700;font-size:12px;');b.type='button';b.addEventListener('click',fn);return b;};
   const row=(parent,label,value,color)=>{const line=el('div',null,'display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #343028;padding:7px 0;align-items:center;');line.append(el('span',label,'color:#bbb;min-width:0;'),el('strong',value,'text-align:right;overflow-wrap:anywhere;color:'+(color||'#fff')+';'));parent.append(line);};
+  function renderTrace(parent,trace){
+    parent.replaceChildren();
+    if(!trace){parent.hidden=true;return;}
+    parent.hidden=false;
+    parent.append(el('strong',trace.title,'display:block;color:'+(trace.title.startsWith('Shortfall')?'#ffad91':'#8edfa9')+';font-size:13px;'));
+    for(const line of trace.lines)parent.append(el('div',line,'color:#e3d4b4;font-size:12px;line-height:1.55;margin-top:3px;overflow-wrap:anywhere;'));
+  }
   function heading(parent,text){parent.append(el('h3',text,'color:#f2cf5c;font-size:15px;margin:0 0 10px;'));}
   function input(parent,label,{type='text',mode='numeric',placeholder='',value='',id}={}){
     const wrap=el('label',label,'display:block;color:#ccc;font-size:12px;margin:8px 0;');
@@ -150,7 +215,7 @@
     try{
       const e=estimate(state.data,host.id);
       if(!e.anchor){target.append(el('span','Set opening balance','color:#ebc45c;'));return;}
-      target.append(el('div','Est. balance: '+points(e.estimated)+' pts','color:#f5d56d;font-size:13px;font-weight:700;overflow-wrap:anywhere;'),
+      target.append(el('div',(e.confirmed?'Actual balance: ':'Est. balance: ')+points(e.estimated)+' pts · $'+money(e.estimated/10000),'color:'+(e.confirmed?'#8edfa9':'#f5d56d')+';font-size:13px;font-weight:700;overflow-wrap:anywhere;'),
         el('div',e.confirmed?'✓ Confirmed today':'● Check pending','font-size:11px;margin-top:3px;color:'+(e.confirmed?'#82dca5':'#e8be69')+';'));
     }catch(e){target.append(el('span',e.message,'color:#f6a09c;'));}
   }
@@ -272,22 +337,38 @@ dialog.style.cssText+='position:fixed;top:50%;left:50%;right:auto;bottom:auto;tr
       try{e=estimate(state.data,id);}catch(error){showError(status,error);return;}
       view={date:today(),fingerprint:fingerprint(e),estimate:e};
       const header=el('div',null,'background:#101010;border:1px solid #564823;border-radius:9px;padding:12px;margin:10px 0;');
-      header.append(el('div','Today’s estimated balance',subdued),el('strong',e.estimated==null?'Opening balance required':points(e.estimated)+' pts','font-size:22px;color:#f2cc59;display:block;overflow-wrap:anywhere;'));
+      header.append(el('div',e.confirmed?'Confirmed actual balance':'Today’s estimated balance',subdued),el('strong',e.estimated==null?'Opening balance required':points(e.estimated)+' pts · $'+money(e.estimated/10000),'font-size:22px;color:'+(e.confirmed?'#8edfa9':'#f2cc59')+';display:block;overflow-wrap:anywhere;'));
+      if(e.anchor)header.append(el('div','Gross USD value before withdrawal fee.',subdued));
       if(e.anchor){header.append(el('div',(e.confirmed?'✓ Confirmed today':'● Check pending')+' · '+new Date(e.anchor.checked_at).toLocaleString('en-PK',{timeZone:'Asia/Karachi'}),'font-size:11px;margin-top:6px;color:'+(e.confirmed?'#8edfa9':'#e6c16e')+';'));}
       root.append(header);
       if(e.anchor){
-        row(root,'Last actual balance',points(e.anchor.actual_points));
+        row(root,'Last actual balance',points(e.anchor.actual_points)+' pts · $'+money(n(e.anchor.actual_points)/10000));
         row(root,'Paid receiving since check',points(e.paid));
         row(root,'External gifts since check',points(e.gifts));
         row(root,'Expected additional reward',points(e.reward));
         row(root,'Withdrawn since check',points(e.withdrawn));
-        if(e.anchor.difference_points!=null)row(root,'Last balance difference',points(e.anchor.difference_points),n(e.anchor.difference_points)===0?'#88dfa6':'#f9ac7b');
+        if(e.anchor.difference_points!=null){
+          row(root,'Last balance difference',points(e.anchor.difference_points)+' pts',n(e.anchor.difference_points)===0?'#88dfa6':'#f9ac7b');
+          if(n(e.anchor.difference_points)!==0){
+            const lastTrace=el('div',null,'background:#20201a;border:1px solid #665633;border-radius:8px;padding:9px;margin:8px 0;');
+            renderTrace(lastTrace,traceSaved(state.data,id,e.anchor));root.append(lastTrace);
+          }
+        }
       }
       const daily=el('details');daily.append(el('summary','Today’s receiving & reward calculation','cursor:pointer;color:#ead17d;margin:10px 0;'));
       row(daily,'Paid receiving',points(e.current.paid)+' pts');row(daily,'External gifts',points(e.current.gifts)+' pts');
       row(daily,'Live reward max · '+e.current.level,points(e.current.live)+' pts');row(daily,'Party reward max',points(e.current.party)+' pts');
       row(daily,'Total daily reward max',points(e.current.reward)+' pts');root.append(daily);
       const actual=input(root,e.anchor?'Actual Poppo balance (if different)':'Enter current actual Poppo balance',{placeholder:'e.g. 548,600'});
+      const preview=el('div',null,'background:#20201a;border:1px solid #665633;border-radius:8px;padding:9px;margin:8px 0;');
+      preview.hidden=true;root.append(preview);
+      actual.addEventListener('input',()=>{
+        if(!e.anchor||!actual.value.trim()){renderTrace(preview,null);return;}
+        try{
+          const value=parsePoints(actual.value);
+          renderTrace(preview,rewardTrace(state.data,id,e.anchor,view.date,e.current.reward,e.reward,value-e.estimated));
+        }catch{renderTrace(preview,null);}
+      });
       const remarks=input(root,'Notes (optional)',{mode:'text',placeholder:'Reason for difference'});remarks.maxLength=500;
       const actions=el('div',null,'display:flex;gap:7px;flex-wrap:wrap;margin:9px 0;');root.append(actions);
       async function confirmBalance(useEstimate){
@@ -362,7 +443,11 @@ dialog.style.cssText+='position:fixed;top:50%;left:50%;right:auto;bottom:auto;tr
       const history=state.data.checks.filter(r=>same(r,id)).sort((a,b)=>String(b.checked_at).localeCompare(String(a.checked_at)));
       history.slice(0,30).forEach(r=>{
         const item=el('div',null,'padding:7px 0;border-bottom:1px solid #403822;');
-        item.append(el('strong',r.balance_date+' · '+points(r.actual_points)+' pts'),el('div',r.previous_check_id?'Difference '+points(r.difference_points)+' · inferred net reward/change '+points(r.inferred_reward):'Opening baseline',subdued));hist.append(item);
+        item.append(el('strong',r.balance_date+' · '+points(r.actual_points)+' pts · $'+money(n(r.actual_points)/10000)),el('div',r.previous_check_id?'Difference '+points(r.difference_points)+' · inferred net reward/change '+points(r.inferred_reward):'Opening baseline',subdued));
+        if(r.previous_check_id&&n(r.difference_points)!==0){
+          const trace=el('div',null,'margin-top:5px;');renderTrace(trace,traceSaved(state.data,id,r));item.append(trace);
+        }
+        hist.append(item);
       });
       const transactions=state.data.recovery.filter(r=>same(r,id)).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
       const reversed=new Set(transactions.filter(t=>t.reverses_id).map(t=>t.reverses_id));
