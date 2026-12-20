@@ -1688,6 +1688,7 @@ function renderHosts() {
       "color:#aaa;font-size:11px;margin-top:4px;overflow-wrap:anywhere;";
 
     info.append(name, meta);
+    window.FHBalanceTracker?.decorateCard(host, info);
 
     const viewBtn = document.createElement("button");
     viewBtn.type = "button";
@@ -2036,6 +2037,7 @@ const receiving = paidReceiving + giftReceiving;
 
   actions.append(editBtn, statusBtn, deleteBtn);
   modal.append(header, divider, rewards, actions);
+  window.FHBalanceTracker?.decoratePopup(host, modal, rewards);
   overlay.appendChild(modal);
   document.body.appendChild(overlay);
   closeBtn.focus();
@@ -2172,5 +2174,6 @@ initializeHosts();
 })();
 </script>
 
+<script src="sending-balance-tracker.js?v=20261220-1"></script>
 </body>
 </html>
