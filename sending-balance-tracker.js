@@ -34,7 +34,7 @@
     const rolling=Math.round(sum(paid.filter(r=>between(date(r.sending_date))),r=>n(r.sending)*.7))+
       sum(gifts.filter(r=>between(date(r.gift_date))),r=>n(r.received_points));
     const level=LEVELS.find(r=>rolling>=r[0]);
-    const live=level?.[1]||0, party=rolling>=150000?1600:800;
+    const live=level?.[1]||1000, party=rolling>=150000?1600:800;
     return {paid:Math.round(sum(paid.filter(r=>date(r.sending_date)===d),r=>n(r.sending)*.7)),
       gifts:sum(gifts.filter(r=>date(r.gift_date)===d),r=>n(r.received_points)),
       withdrawn:sum(data.recovery.filter(r=>same(r,id)&&date(r.entry_date)===d),r=>n(r.gross_points)),
@@ -59,7 +59,7 @@
       paid+=val.paid;gifts+=val.gifts;withdrawn+=val.withdrawn;reward+=val.reward;
       if(day===anchor.balance_date){
         paid-=n(anchor.day_paid_points);gifts-=n(anchor.day_gift_points);
-        withdrawn-=n(anchor.day_withdrawn_points);reward-=n(anchor.day_expected_reward);
+        withdrawn-=n(anchor.day_withdrawn_points);reward-=val.reward;
       }
     }
     const estimated=n(anchor.actual_points)+paid+gifts-withdrawn+reward;
@@ -79,6 +79,7 @@
   }
   // FH-REWARD-TRACE-V1: explain possible missing reward hours without changing the ledger.
   function rewardHours(reward) {
+    if(reward===1800)return [{kind:'live',rate:1000,hours:1},{kind:'party',rate:800,hours:1}];
     if(reward===800)return [{kind:'party',rate:800,hours:1}];
     const level=LEVELS.find(r=>r[1]+1600===reward);
     if(!level)return null;
