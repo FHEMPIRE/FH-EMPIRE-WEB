@@ -1174,11 +1174,96 @@ if (copyButton) {
     }
   }
 });
-async function fhCalculateRocketPendingWithdrawals(hosts) {
+// FH STAR FAST CARDS V1
+let fhStarCalculatorBound = false;
+
+async function fhStarSnapshot() {
+  async function load(name, fields = "*") {
+    const all = [];
+    for (let offset = 0;;offset += 500) {
+      const rows = await fhSendingRequest(name+"?select="+fields+
+        "&order=id.asc&limit=500&offset="+offset,{method:"GET"});
+      if (!Array.isArray(rows)) throw Error("Unable to load "+name);
+      all.push(...rows);
+      if (rows.length < 500) return all;
+    }
+  }
+
+  const [records,transactions,settlements,adjustedWeeks,batches,payments] =
+    await Promise.all([
+      load("fh_star_weekly_records"),
+      load("fh_star_transactions","id,weekly_record_id,transaction_type,receiving_points,sending_coins,sending_charge"),
+      load("fh_star_settlements"),
+      load("fh_star_payment_weeks"),
+      load("fh_star_payment_batches"),
+      load("fh_star_payments")
+    ]);
+
+  return {records,transactions,settlements,adjustedWeeks,batches,payments};
+}
+
+function fhStarRecord(s,hostId,week) {
+  return s.records.find(r=>String(r.poppo_id)===String(hostId)&&r.week_start===week)||null;
+}
+
+function fhStarTx(s,record) {
+  return record?s.transactions.filter(t=>String(t.weekly_record_id)===String(record.id)):[];
+}
+
+function fhStarSetPending(p,key,values) {
+  if (!p) return;
+  p[key]=values;
+  for (const render of p.renderers) render();
+}
+
+function fhStarPendingPanel(hostId,p) {
+  const row=document.createElement("div");
+  row.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex:1 1 216px;max-width:270px;min-width:0";
+
+  const render=()=>{
+    row.replaceChildren();
+
+    for(const [key,label,prefix] of [
+      ["withdrawal","Withdrawal due","$"],
+      ["charges","Charges due","Rs "]
+    ]) {
+      const box=document.createElement("div");
+      const name=document.createElement("div");
+      const amount=document.createElement("strong");
+
+      box.style.cssText="min-width:0;padding:8px 9px;border:1px solid #51462c;border-radius:8px;background:#1c1a15";
+      box.title=label+" - All weeks";
+
+      name.textContent=label;
+      name.style.cssText="color:#b9b3a4;font-size:10px;line-height:1.2";
+
+      const values=p[key];
+      const value=values instanceof Map?(values.get(String(hostId))||0):null;
+
+      amount.textContent=values===false?"Unavailable":
+        value===null?"Loading...":
+        prefix+value.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+
+      amount.style.cssText="display:block;margin-top:4px;font-size:14px;line-height:1.3;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:"+
+        (values===false?"#ff7777":value===null?"#aaa":value>0?"#f6d365":"#72dca1");
+
+      box.append(name,amount);
+      row.append(box);
+    }
+  };
+
+  p.renderers.push(render);
+  render();
+  return row;
+}
+
+async function fhCalculateRocketPendingWithdrawals(hosts, snapshot = null) {
 
 
 /* FH EMPIRE — WITHDRAWAL CALCULATOR (PREVIEW ONLY) */
 
+if (!fhStarCalculatorBound && document.getElementById("fhCalculateWithdrawal")) {
+fhStarCalculatorBound = true;
 document.getElementById("fhCalculateWithdrawal")
   ?.addEventListener("click", async () => {
 
@@ -1290,7 +1375,8 @@ fhCopyWithdrawalBtn.style.display = "block";
       result.style.color = "#ff7777";
     }
   });
- const [records, settlements, adjustedWeeks] = await Promise.all([
+}
+ const [records, settlements, adjustedWeeks] = snapshot ? [snapshot.records,snapshot.settlements,snapshot.adjustedWeeks] : await Promise.all([
   fhLoadAllRocketWeeklyRecords(),
   fhLoadAllRocketSettlements(),
   fhLoadAdjustedPaymentWeeks()
@@ -1315,7 +1401,7 @@ fhCopyWithdrawalBtn.style.display = "block";
   for (const record of records) {
     if (!hostIds.has(String(record.poppo_id))) continue;
 
-    const transactions = await fhLoadRocketTransactions(record.id);
+    const transactions = snapshot ? fhStarTx(snapshot,record) : await fhLoadRocketTransactions(record.id);
 
    const receivingUSD = transactions
   .filter(t => t.transaction_type === "sending")
@@ -1360,7 +1446,7 @@ const withdrawnUSD =
   };
 }
 
-async function fhRefreshRocketDashboard(hosts) {
+async function fhRefreshRocketDashboard(hosts, snapshot = null, pending = null) {
   
 const week = fhGetPoppoWeek();
 
@@ -1378,12 +1464,12 @@ receivingUSD: 0
 
   const results = await Promise.all(
     hosts.map(async host => {
-      const record = await fhLoadRocketWeeklyRecord(
+      const record = snapshot ? fhStarRecord(snapshot,host.id,week.start) : await fhLoadRocketWeeklyRecord(
         host.id,
         week.start
       );
 
-      const transactions = record
+      const transactions = snapshot ? fhStarTx(snapshot,record) : record
         ? await fhLoadRocketTransactions(record.id)
         : [];
 
@@ -1490,10 +1576,7 @@ window.fhRocketProfitData = {
   update("rocketTargetCompleted", fmt(totals.targetCompleted));
   update("rocketNotStarted", fmt(totals.notStarted));
  update("rocketTotalCharges", "Loading...");
- Promise.all([
-  fhLoadAllRocketWeeklyRecords(),
-  fhLoadAllRocketSettlements()
-]).then(async ([records, settlements]) => {
+ (snapshot ? Promise.resolve([snapshot.records,snapshot.adjustedWeeks]) : Promise.all([fhLoadAllRocketWeeklyRecords(),fhLoadAdjustedPaymentWeeks()])).then(async ([records, adjustedWeeks]) => {
   const hostIds = new Set(hosts.map(h => String(h.id)));
   const grouped = new Map();
   let totalCharges = 0;
@@ -1501,14 +1584,14 @@ window.fhRocketProfitData = {
   for (const record of records) {
     if (!hostIds.has(String(record.poppo_id))) continue;
 
-    const transactions = await fhLoadRocketTransactions(record.id);
+    const transactions = snapshot ? fhStarTx(snapshot,record) : await fhLoadRocketTransactions(record.id);
 
    const grossCharges = transactions.reduce(
   (sum, t) => sum + Number(t.sending_charge || 0),
   0
 );
 
-const adjustedWeeks = await fhLoadAdjustedPaymentWeeks();
+
 
 const alreadyDeducted = adjustedWeeks
   .filter(w => String(w.weekly_record_id) === String(record.id))
@@ -1546,6 +1629,7 @@ const charges = Math.max(
     totalCharges += charges;
   }
 
+  fhStarSetPending(pending,"charges",new Map([...grouped].map(([id,entry])=>[id,entry.total])));
   update(
     "rocketTotalCharges",
     "Rs " + fmt(totalCharges) +
@@ -1596,14 +1680,18 @@ card.onclick = () => {
 
 }).catch(error => {
   console.error("Sending charges calculation error:", error);
+  fhStarSetPending(pending,"charges",false);
   update("rocketTotalCharges", "Unable to load");
 });
  
 update("rocketPendingWithdrawals", "Loading...");
 
 
-fhCalculateRocketPendingWithdrawals(hosts)
+fhCalculateRocketPendingWithdrawals(hosts,snapshot)
   .then(summary => {
+    const totals=new Map();
+    for(const w of summary.pendingWeeks){const id=String(w.poppoId);totals.set(id,(totals.get(id)||0)+Number(w.pendingUSD));}
+    fhStarSetPending(pending,"withdrawal",totals);
     update(
       "rocketPendingWithdrawals",
       "$" + fmt(summary.pendingUSD) +
@@ -1639,11 +1727,12 @@ card.onclick = () => {
   })
    .catch(error => {
     console.error("Pending withdrawals calculation failed:", error);
+    fhStarSetPending(pending,"withdrawal",false);
     update("rocketPendingWithdrawals", "⚠ Unable to load");
   });
 
   try {
-    await fhRefreshPaymentDashboard(hosts);
+    await fhRefreshPaymentDashboard(hosts,snapshot);
   } catch (error) {
     console.error("Payment dashboard loading failed:", error);
     update("rocketPendingPayments", "⚠ Unable to load");
@@ -1653,7 +1742,7 @@ card.onclick = () => {
 }
 /* FH EMPIRE — PAYMENT DASHBOARD */
 
-async function fhRefreshPaymentDashboard(hosts) {
+async function fhRefreshPaymentDashboard(hosts, snapshot = null) {
   const fmt = n => Number(n).toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
@@ -1685,7 +1774,7 @@ async function fhRefreshPaymentDashboard(hosts) {
   return all;
 };
 
-  const [batches, payments] = await Promise.all([
+  const [batches, payments] = snapshot ? [snapshot.batches,snapshot.payments] : await Promise.all([
     load("fh_star_payment_batches"),
     load("fh_star_payments")
   ]);
@@ -3835,7 +3924,11 @@ if (withdrawalHostSelect) {
     );
   }
 }
-    await fhRefreshRocketDashboard(allHosts);
+    const pending={withdrawal:null,charges:null,renderers:[]};
+      let snapshot=null;
+      try { snapshot=await fhStarSnapshot(); }
+      catch(e){ console.warn("Fast Star load unavailable; using normal queries",e); }
+      await fhRefreshRocketDashboard(allHosts,snapshot,pending);
 
     document.getElementById("rocketTotalHosts").textContent =
       hosts.length.toLocaleString("en-US");
@@ -3862,12 +3955,12 @@ let sendingStatusColor = "#aaa";
 try {
   const week = fhGetPoppoWeek();
 
-  const weeklyRecord = await fhLoadRocketWeeklyRecord(
+  const weeklyRecord = snapshot ? fhStarRecord(snapshot,host.id,week.start) : await fhLoadRocketWeeklyRecord(
     host.id,
     week.start
   );
 
-  const transactions = weeklyRecord
+  const transactions = snapshot ? fhStarTx(snapshot,weeklyRecord) : weeklyRecord
     ? await fhLoadRocketTransactions(weeklyRecord.id)
     : [];
 
@@ -3915,7 +4008,7 @@ try {
 
   const currentWeek = fhGetPoppoWeek();
 
-  const weeklyRecords = await fhSendingRequest(
+  const weeklyRecords = snapshot ? snapshot.records.filter(r=>String(r.poppo_id)===String(host.id)&&r.week_start===currentWeek.start) : await fhSendingRequest(
     "fh_star_weekly_records?poppo_id=eq." +
     encodeURIComponent(host.id) +
     "&week_start=eq." +
@@ -3961,7 +4054,7 @@ try {
       row => row.id
     ).join(",");
 
-    const linkedWeeks = await loadStatusRows(
+    const linkedWeeks = snapshot ? snapshot.adjustedWeeks.filter(r=>weeklyRecords.some(w=>String(w.id)===String(r.weekly_record_id))) : await loadStatusRows(
       "fh_star_payment_weeks?weekly_record_id=in.(" +
       weekIds +
       ")&select=id,batch_id"
@@ -3981,7 +4074,7 @@ try {
 
       for (const batchId of batchIds) {
 
-        const [batches, payments] = await Promise.all([
+        const [batches, payments] = snapshot ? [snapshot.batches.filter(b=>String(b.id)===String(batchId)&&String(b.poppo_id)===String(host.id)),snapshot.payments.filter(p=>String(p.batch_id)===String(batchId))] : await Promise.all([
 
           fhSendingRequest(
             "fh_star_payment_batches?id=eq." +
@@ -5817,6 +5910,15 @@ card.style.cssText =
   "border-radius:10px;padding:12px;margin-bottom:0;" +
   "text-align:left;";
 
+const cardTop=document.createElement("div");
+      const cardName=document.createElement("div");
+
+cardTop.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px";
+cardName.style.cssText="flex:1 1 120px;min-width:0";
+
+cardName.append(title,subtitle);
+cardTop.append(cardName,fhStarPendingPanel(host.id,pending));
+
 // Show live sending status on compact host card
 identity.append(
   sendingStatusLabel,
@@ -5838,7 +5940,7 @@ card.addEventListener("click", event => {
   document.body.style.overflow = "hidden";
 });
 
-card.appendChild(header);
+card.append(cardTop,header);
 container.appendChild(card);
     }
 
