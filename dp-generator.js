@@ -34,10 +34,13 @@
 
   let current = null;
 
-  function imagePath(name) {
-    return new URL("images/" + name, document.baseURI).href;
-  }
+function imagePath(name) {
 
+  return new URL(
+    "images/" + name + "?v=20261226-3",
+    document.baseURI
+  ).href;
+}
   /* ==========================================
      IMAGE LOADING
      ========================================== */
@@ -53,7 +56,7 @@
 
       const timer = setTimeout(() => {
         reject(new Error("Image loading timed out"));
-      }, 15000);
+      }, 45000);
 
       img.onload = () => {
         clearTimeout(timer);
