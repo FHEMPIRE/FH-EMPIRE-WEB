@@ -71,21 +71,49 @@ function imagePath(name) {
       img.src = src;
     });
   }
+function loadAsset(name) {
 
-  function loadAsset(name) {
+  if (!imageCache.has(name)) {
 
-    if (!imageCache.has(name)) {
-      imageCache.set(
-        name,
-        loadImage(imagePath(name)).catch(error => {
-          imageCache.delete(name);
-          throw error;
-        })
-      );
-    }
+    const request = (async () => {
 
-    return imageCache.get(name);
+      try {
+
+        return await loadImage(imagePath(name));
+
+      } catch {
+
+        const retryUrl = new URL(imagePath(name));
+
+        retryUrl.searchParams.set(
+          "retry",
+          Date.now().toString()
+        );
+
+        try {
+
+          return await loadImage(retryUrl.href);
+
+        } catch (error) {
+
+          throw new Error(
+            name + " — " + error.message
+          );
+        }
+      }
+
+    })().catch(error => {
+
+      imageCache.delete(name);
+
+      throw error;
+    });
+
+    imageCache.set(name, request);
   }
+
+  return imageCache.get(name);
+}
 
   function isExportable(img) {
     try {
@@ -1013,16 +1041,21 @@ ctx.restore();
 
       drawDP(state);
 
-    } catch {
+   } catch (error) {
 
-      if (
-        current === state &&
-        version === state.themeVersion
-      ) {
-        state.themeError.textContent =
-          "Frame or host badge missing. Check images folder.";
-      }
-    }
+  console.error("FH DP Generator:", error);
+
+  if (
+    current === state &&
+    version === state.themeVersion
+  ) {
+
+    state.download.disabled = true;
+
+    state.themeError.textContent =
+      "DP Error: " + error.message;
+  }
+}
   }
 
   /* ==========================================
