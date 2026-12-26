@@ -486,6 +486,7 @@
   </main>
 
   <script src="sending-supabase.js?v=20261214075724"></script>
+<script src="dp-generator.js?v=1"></script>
 
 <script>
   if (
@@ -4311,7 +4312,13 @@ identity.append(
         "padding:2px 5px;font-size:21px;cursor:pointer;";
 
       headerRight.append(badge, infoButton);
-      identity.append(fhCreatePoppoProfile(host));
+      const dpProfile = fhCreatePoppoProfile(host);
+
+identity.append(dpProfile);
+
+if (window.FHDP) {
+  window.FHDP.addButton(host, dpProfile);
+}
 
       header.append(identity, headerRight);
 

@@ -466,7 +466,7 @@
   </main>
 
   <script src="s-idol-host-management.js?v=2026122301"></script>
-
+<script src="dp-generator.js?v=2"></script>
 <script>
   if (
     typeof getSendingAdminToken !== "function" ||
@@ -4186,9 +4186,20 @@ identity.append(
   title,
   subtitle
 );
-
 if (typeof window.fhCreatePoppoProfile === "function") {
-  identity.append(window.fhCreatePoppoProfile(host));
+
+  const dpProfile = window.fhCreatePoppoProfile(host);
+
+  identity.append(dpProfile);
+
+  if (window.FHDP) {
+
+    window.FHDP.addButton(
+      host,
+      dpProfile,
+      "sidol"
+    );
+  }
 }
 
 identity.append(

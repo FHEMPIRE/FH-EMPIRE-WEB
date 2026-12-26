@@ -466,6 +466,7 @@
   </main>
 
   <script src="star-host-management.js?v=20261214075724"></script>
+<script src="dp-generator.js?v=2"></script>
 
 <script>
   if (
@@ -4196,7 +4197,19 @@ identity.append(
 );
 
 if (typeof window.fhCreatePoppoProfile === "function") {
-  identity.append(window.fhCreatePoppoProfile(host));
+
+  const dpProfile = window.fhCreatePoppoProfile(host);
+
+  identity.append(dpProfile);
+
+  if (window.FHDP) {
+
+    window.FHDP.addButton(
+      host,
+      dpProfile,
+      "star"
+    );
+  }
 }
 
 identity.append(
