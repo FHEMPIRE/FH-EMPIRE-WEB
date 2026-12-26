@@ -1395,7 +1395,109 @@ ctx.restore();
 
     const preview = create("div");
 
-    preview.append(canvas, download);
+    /* ========================================
+   WHATSAPP / HD PNG SHARE BUTTON
+   ======================================== */
+
+const shareButton = create("button", {
+
+  type: "button"
+
+}, "📲 Share DP");
+
+shareButton.style.cssText = `
+  width:100%;
+  margin-top:10px;
+  padding:14px;
+  background:#128C7E;
+  color:#ffffff;
+  border:1px solid #25D366;
+  border-radius:8px;
+  font-size:15px;
+  font-weight:700;
+  cursor:pointer;
+`;
+
+shareButton.addEventListener("click", async () => {
+
+  if (
+    !state.photo ||
+    !state.frame ||
+    !state.badge ||
+    download.disabled
+  ) {
+
+    status.textContent =
+      "Please wait until the DP is ready.";
+
+    return;
+  }
+
+  try {
+
+    const blob = await new Promise((resolve, reject) => {
+
+      canvas.toBlob(result => {
+
+        if (result) {
+          resolve(result);
+        } else {
+          reject(new Error("PNG export failed"));
+        }
+
+      }, "image/png");
+
+    });
+
+    const file = new File(
+
+      [blob],
+
+      "FH-" +
+      String(host.id).replace(/\D/g, "") +
+      "-" + tag + ".png",
+
+      {
+        type: "image/png"
+      }
+
+    );
+
+    if (
+      typeof navigator.share === "function" &&
+      typeof navigator.canShare === "function" &&
+      navigator.canShare({ files: [file] })
+    ) {
+
+      await navigator.share({
+        files: [file]
+      });
+
+    } else {
+
+      // Desktop browser fallback.
+
+      download.click();
+
+      status.textContent =
+        "HD PNG download started. Attach the file in WhatsApp.";
+    }
+
+  } catch (error) {
+
+    if (error.name === "AbortError") return;
+
+    status.textContent =
+      "Direct sharing unavailable. Please use Download HD PNG.";
+  }
+
+});
+
+preview.append(
+  canvas,
+  download,
+  shareButton
+);
 
     const grid = create("div", {
       className: "fh-dp-grid"
