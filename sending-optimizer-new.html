@@ -1416,6 +1416,7 @@ body.sending-optimizer-page {
 </section>
 </main>
 
+<script src="dp-generator.js?v=2026122702"></script>
 <script>
 "use strict";
 
@@ -1688,6 +1689,30 @@ function renderHosts() {
       "color:#aaa;font-size:11px;margin-top:4px;overflow-wrap:anywhere;";
 
     info.append(name, meta);
+
+    // FH SALARY DP BUTTON
+    if (
+      ["salarybase", "halfhalf"].includes(String(host.type).toLowerCase()) &&
+      window.FHDP
+    ) {
+      const dpArea = document.createElement("div");
+      dpArea.style.marginTop = "8px";
+
+      window.FHDP.addButton(
+        {
+          ...host,
+          id: host.id,
+          name: host.name,
+          poppo_id: host.id,
+          poppoId: host.id,
+          host_name: host.name
+        },
+        dpArea,
+        "salarybase"
+      );
+
+      info.appendChild(dpArea);
+    }
     window.FHBalanceTracker?.decorateCard(host, info);
 
     const viewBtn = document.createElement("button");

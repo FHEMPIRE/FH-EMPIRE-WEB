@@ -11,6 +11,18 @@
     "https://vmllowldjzwmzsvxccui.supabase.co/functions/v1/poppo-profile";
 
   const TAGS = {
+
+    salarybase: {
+      gender: "female",
+      badge: "fh-s-host.png",
+      title: "FH S-HOST"
+    },
+
+    ordinary: {
+      gender: null,
+      badge: "fh-host.png",
+      title: "FH HOST"
+    },
     rocket: {
       gender: "male",
       badge: "rocket-host.png",
@@ -37,7 +49,7 @@
 function imagePath(name) {
 
   return new URL(
-    "images/" + name + "?v=20261226-3",
+    "images/" + name + "?v=20261227-2",
     document.baseURI
   ).href;
 }
@@ -1023,7 +1035,11 @@ ctx.restore();
           "dp-frame-" + state.gender.value + ".png"
         ),
 
-        loadAsset(state.config.badge)
+        loadAsset(
+          state.config === TAGS.ordinary
+            ? "fh-host-" + state.gender.value + ".png"
+            : state.config.badge
+        )
 
       ]);
 

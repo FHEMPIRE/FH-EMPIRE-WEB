@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>All Hosts Management | FH EMPIRE</title>
+
+<style>
+:root{
+  color-scheme:dark;
+  --gold:#f4cf67;
+  --muted:#a8a8a8;
+  --border:#635225;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:#090909;
+  color:#eee;
+  font:14px Arial,sans-serif;
+}
+main{
+  max-width:1450px;
+  margin:auto;
+  padding:22px;
+}
+h1,h2,p{margin:0}
+h1{font-size:25px;color:var(--gold)}
+header{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:15px;
+  margin-bottom:24px;
+}
+.subtitle{color:var(--muted);margin-top:7px}
+button,input,select{
+  font:inherit;
+  padding:11px 13px;
+  border-radius:8px;
+  border:1px solid var(--border);
+  color:var(--gold);
+  background:#202020;
+}
+button{cursor:pointer;font-weight:600}
+button:hover{border-color:var(--gold)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.primary{background:#dfba43;color:#111}
+a{color:var(--gold);text-decoration:none}
+.stats{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(130px,1fr));
+  gap:12px;
+  margin-bottom:20px;
+}
+.stat{
+  text-align:left;
+  background:#151515;
+  padding:17px;
+  border:1px solid var(--border);
+  border-radius:12px;
+}
+.stat span{display:block;color:#aaa;font-size:12px}
+.stat strong{display:block;font-size:28px;margin-top:8px}
+.toolbar{
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  padding:15px;
+  background:#151515;
+  border:1px solid var(--border);
+  border-radius:12px;
+}
+.toolbar input{flex:1;min-width:200px}
+#message{padding:15px 2px;color:var(--gold);line-height:1.6}
+#hosts{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));
+  gap:14px;
+}
+.host-card{
+  background:linear-gradient(140deg,#1b1b1b,#101010);
+  border:1px solid var(--border);
+  border-radius:13px;
+  padding:16px;
+  min-width:0;
+}
+.host-card[hidden]{display:none}
+.identity{
+  display:flex;
+  gap:13px;
+  align-items:center;
+}
+.avatar{
+  width:76px;
+  height:76px;
+  flex-shrink:0;
+  border:2px solid var(--gold);
+  border-radius:50%;
+  object-fit:cover;
+  background:#252525;
+}
+.identity div{min-width:0}
+.host-name{
+  font-weight:700;
+  font-size:16px;
+  color:var(--gold);
+  overflow-wrap:anywhere;
+}
+.meta{margin-top:5px;color:#bbb;font-size:12px}
+.category{
+  display:inline-block;
+  margin-top:8px;
+  color:var(--gold);
+  background:#302817;
+  padding:4px 8px;
+  border-radius:6px;
+  font-size:11px;
+}
+.status-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:7px;
+  margin-top:15px;
+  padding:12px 0;
+  border-top:1px solid #333;
+  border-bottom:1px solid #333;
+}
+.status{font-weight:bold;font-size:12px}
+.checked{font-size:10px;color:#999}
+.actions{
+  display:flex;
+  gap:6px;
+  flex-wrap:wrap;
+  margin-top:12px;
+}
+.actions button,.actions a{
+  font-size:11px;
+  padding:8px;
+}
+.actions a{
+  border:1px solid var(--border);
+  border-radius:7px;
+}
+dialog{
+  background:#171717;
+  color:#eee;
+  border:1px solid var(--border);
+  border-radius:15px;
+  padding:24px;
+  width:min(92vw,420px);
+}
+dialog::backdrop{background:#000c}
+dialog form{display:grid;gap:14px}
+dialog label{display:grid;gap:7px}
+dialog h2{color:var(--gold)}
+@media(max-width:600px){
+  main{padding:12px}
+  h1{font-size:21px}
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .toolbar>*{width:100%}
+}
+</style>
+</head>
+
+<body>
+<main>
+<header>
+  <div>
+    <h1>FH EMPIRE</h1>
+    <p class="subtitle">All Hosts Management</p>
+  </div>
+  <a href="sending-optimizer-new.html">Sending Optimizer</a>
+</header>
+
+<section class="stats" id="stats"></section>
+
+<section class="toolbar">
+  <input id="search" placeholder="Search name or Poppo ID">
+
+  <select id="category">
+    <option value="">All Categories</option>
+    <option value="ordinary">Ordinary Host</option>
+    <option value="salarybase">Salary Base</option>
+    <option value="halfhalf">Half-Half</option>
+    <option value="rocket">Rocket Host</option>
+    <option value="star">Star Host</option>
+    <option value="sidol">S-Idol</option>
+  </select>
+
+  <select id="statusFilter">
+    <option value="">All Statuses</option>
+    <option value="live">Live Now</option>
+    <option value="party">In Party / On Mic</option>
+    <option value="broadcast">Live &amp; Party (Combined)</option>
+    <option value="online">Online</option>
+    <option value="idle">Not Live / Party</option>
+    <option value="unknown">Unknown / Unavailable</option>
+  </select>
+
+  <button id="refreshStatus" data-job>Refresh All Statuses</button>
+  <button id="refreshNames" data-job>Refresh All Host Names</button>
+  <button id="addHost" class="primary" data-job disabled>+ Add Host</button>
+</section>
+
+<div id="message" role="status">Loading hosts...</div>
+<div id="filterSummary" style="color:#f4cf67;margin:0 0 14px;font-weight:600"></div><section id="hosts"></section>
+</main>
+
+<dialog id="editHostDialog">
+  <form id="editHostForm">
+
+    <h2>Edit Ordinary Host</h2>
+
+    <label>Host Name
+      <input id="editHostName" readonly>
+    </label>
+
+    <label>Poppo ID
+      <input id="editHostId" readonly>
+    </label>
+
+    <label>Gender / DP Theme
+      <select id="editHostGender">
+        <option value="male">Male - Blue &amp; Gold</option>
+        <option value="female">Female - Pink &amp; Gold</option>
+      </select>
+    </label>
+
+    <button type="submit" id="saveHostEdit" class="primary">
+      Save Changes
+    </button>
+
+    <button type="button" id="cancelHostEdit">Cancel</button>
+
+  </form>
+</dialog>
+
+<dialog id="addDialog">
+<form id="addForm">
+  <h2>Add Ordinary Host</h2>
+
+  <label>Poppo ID
+    <input id="newId" required inputmode="numeric" pattern="[0-9]+">
+  </label>
+
+  <label>Gender / Theme
+    <select id="newGender">
+      <option value="male">Male</option>
+      <option value="female">Female</option>
+    </select>
+  </label>
+
+  <div id="verifyPreview" style="display:flex;align-items:center;gap:12px;padding:12px;background:#101010;border:1px solid #635225;border-radius:10px">
+
+    <img id="verifiedPhoto"
+         src="images/logo.png"
+         alt="Host profile"
+         style="width:60px;height:60px;border:2px solid #d4af37;border-radius:50%;object-fit:cover">
+
+    <div style="min-width:0">
+      <strong id="verifiedName" style="color:#f4cf67;overflow-wrap:anywhere">
+        Enter Poppo ID
+      </strong>
+
+      <div id="verifyStatus" class="meta" role="status">
+        Waiting for verification
+      </div>
+    </div>
+
+  </div>
+
+  <button type="submit" id="saveOrdinaryHost" class="primary" disabled>
+    Save Host
+  </button>
+  <button type="button" id="cancelAdd">Cancel</button>
+</form>
+</dialog>
+
+<script src="sending-supabase.js"></script>
+<script src="dp-generator.js?v=2026122702"></script>
+
+<script>
+(async function(){
+"use strict";
+
+if(!localStorage.getItem("fh_admin_access_token")){
+  location.replace("login.html");
+  return;
+}
+
+const $ = id => document.getElementById(id);
+
+const labels = {
+  ordinary:"Ordinary Host",
+  salarybase:"Salary Base",
+  halfhalf:"Half-Half",
+  rocket:"Rocket Host",
+  star:"Star Host",
+  sidol:"S-Idol"
+};
+
+const sources = [
+  ["fh_sending_hosts","poppo_id,host_name,host_type,is_active",null],
+  ["fh_rocket_esports_hosts","poppo_id,host_name,is_active,deleted_at","rocket"],
+  ["fh_star_hosts","poppo_id,host_name,is_active,deleted_at","star"],
+  ["fh_sidol_hosts","poppo_id,host_name,is_active,deleted_at","sidol"],
+  ["fh_ordinary_hosts","poppo_id,host_name,gender,is_active","ordinary"]
+];
+
+const priorities = {
+  ordinary:0,halfhalf:1,salarybase:2,
+  rocket:3,star:4,sidol:5
+};
+
+const hosts = new Map();
+const cards = new Map();
+
+let busy = false;
+let ordinaryReady = false;
+let allSourcesReady = false;
+let cooldown = 0;
+
+const sleep = ms => new Promise(r => setTimeout(r,ms));
+const message = text => $("message").textContent = text;
+
+function setBusy(value){
+  busy = value;
+  document.querySelectorAll("[data-job]").forEach(button => {
+    button.disabled = value;
+  });
+  $("addHost").disabled = value || !ordinaryReady || !allSourcesReady;
+}
+
+function categoryOf(type){
+  return Object.hasOwn(labels,type) ? type : null;
+}
+
+function ingest(row,table,fixedType){
+  if(row.deleted_at) return;
+
+  const id = String(row.poppo_id);
+  if(!/^\d+$/.test(id)) return;
+
+  const type = categoryOf(
+    fixedType || String(row.host_type).toLowerCase()
+  );
+
+  if(!type) return;
+
+  const entry = {
+    table,
+    type,
+    name:String(row.host_name || id)
+  };
+
+  let host = hosts.get(id);
+
+  if(!host){
+    host = {
+      id,
+      name:entry.name,
+      type,
+      gender:row.gender || null,
+      status:"unknown",
+      checked:"",
+      avatar:"",
+      active:row.is_active !== false,
+      entries:[entry]
+    };
+    hosts.set(id,host);
+  }else{
+    host.entries.push(entry);
+    if(priorities[type] > priorities[host.type]){
+      host.type = type;
+      host.name = entry.name;
+      host.active = row.is_active !== false;
+    }
+    if(row.gender) host.gender = row.gender;
+  }
+}
+
+async function loadSource(table,columns,type){
+  for(let offset=0;;offset+=500){
+    const rows = await fhSendingRequest(
+      table+"?select="+columns+
+      "&order=poppo_id.asc&limit=500&offset="+offset,
+      {method:"GET"}
+    );
+
+    if(!Array.isArray(rows)) throw new Error("Invalid host data");
+
+    rows.forEach(row => ingest(row,table,type));
+
+    if(rows.length<500) break;
+  }
+}
+
+async function loadHosts(){
+  const results = await Promise.allSettled(
+    sources.map(source => loadSource(...source))
+  );
+
+  ordinaryReady = results[4].status === "fulfilled";
+  allSourcesReady = results.every(r => r.status==="fulfilled");
+
+  results.forEach((result,i)=>{
+    if(result.status==="rejected"){
+      console.warn("Host source unavailable:",sources[i][0],result.reason);
+    }
+  });
+
+  buildCards();
+  setBusy(false);
+
+  const missing = results.filter(r=>r.status==="rejected").length;
+
+  message(
+    hosts.size+" unique hosts loaded."+
+    (missing ? " "+missing+" source(s) unavailable." : "")
+  );
+}
+
+const statusMap = {
+  3:["live","LIVE NOW","#e879f9"],
+  6:["party","IN PARTY","#fb923c"],
+  8:["party","ON PARTY MIC","#fb923c"],
+  2:["online","ONLINE","#4ade80"],
+  1:["idle","NOT LIVE / PARTY","#aaa"]
+};
+
+async function getProfile(id){
+  const delay = cooldown-Date.now();
+  if(delay>0) await sleep(delay);
+
+  const response = await fetch(
+    "https://vmllowldjzwmzsvxccui.supabase.co/functions/v1/poppo-profile",
+    {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({poppoId:id}),
+      signal:AbortSignal.timeout(15000)
+    }
+  );
+
+  if(response.status===429){
+    cooldown=Date.now()+10000;
+    throw new Error("Rate limited");
+  }
+
+  const data = await response.json();
+
+  if(!response.ok || !data.success || String(data.id)!==id){
+    throw new Error("Profile unavailable");
+  }
+
+  return data;
+}
+
+function allowedAvatar(source){
+  try{
+    const url = new URL(source);
+    if(url.protocol!=="https:") return "";
+    if(!["static.pp-static.com","staticpp.pk-touch.com"].includes(url.hostname)){
+      return "";
+    }
+    return url.href;
+  }catch{return ""}
+}
+
+function applyProfile(host,data){
+  const status = statusMap[Number(data.user_status)];
+
+  host.status = status?.[0] || "unknown";
+  host.statusLabel = status?.[1] || "UNKNOWN";
+  host.statusColor = status?.[2] || "#aaa";
+
+  const date = new Date(data.checked_at || Date.now());
+
+  host.checked = Number.isNaN(date.getTime()) ? "" :
+    date.toLocaleTimeString("en-PK",{timeZone:"Asia/Karachi"});
+
+  const avatar = allowedAvatar(data.avatar_url);
+  if(avatar) host.avatar=avatar;
+}
+
+async function persistName(host,data){
+  if(typeof data.nickname!=="string" || !data.nickname.trim()){
+    throw new Error("Name unavailable");
+  }
+
+  const name = data.nickname.trim();
+
+  const changed = host.entries.filter(entry => entry.name!==name);
+
+  for(const entry of changed){
+    const rows = await fhSendingRequest(
+      entry.table+"?poppo_id=eq."+encodeURIComponent(host.id),
+      {
+        method:"PATCH",
+        headers:{Prefer:"return=representation"},
+        body:JSON.stringify({host_name:name})
+      }
+    );
+
+    if(!Array.isArray(rows) || !rows.length){
+      throw new Error("Name was not saved");
+    }
+
+    entry.name=name;
+    if(entry.type===host.type) host.name=name;
+  }
+
+  host.name=name;
+  return changed.length>0;
+}
+
+function element(tag,cls,value){
+  const el=document.createElement(tag);
+  if(cls) el.className=cls;
+  if(value!==undefined) el.textContent=value;
+  return el;
+}
+
+function makeButton(text,action,job=true){
+  const b=element("button","",text);
+  b.type="button";
+  if(job) b.dataset.job="";
+  b.onclick=action;
+  return b;
+}
+
+function tagOf(host){
+  return ["salarybase","halfhalf"].includes(host.type)
+    ? "salarybase" : host.type;
+}
+
+function buildCards(){
+  $("hosts").replaceChildren();
+  cards.clear();
+
+  const list=[...hosts.values()].sort(
+    (a,b)=>a.name.localeCompare(b.name)
+  );
+
+  for(const host of list){
+    const card=element("article","host-card");
+    const identity=element("div","identity");
+
+    const avatar=element("img","avatar");
+    avatar.src="images/logo.png";
+    avatar.alt="Host profile";
+    avatar.loading="lazy";
+
+    const info=element("div");
+    const name=element("div","host-name",host.name);
+
+    const meta=element(
+      "div","meta","ID: "+host.id
+    );
+
+    const category=element(
+      "div","category",
+      [...new Set(host.entries.map(e=>labels[e.type]))].join(" / ")
+    );
+
+    if(!host.active) category.textContent+=" / Inactive";
+
+    info.append(name,meta,category);
+    identity.append(avatar,info);
+
+    const statusRow=element("div","status-row");
+    const status=element("span","status","NOT CHECKED");
+    const checked=element("span","checked");
+
+    statusRow.append(status,checked);
+
+    const actions=element("div","actions");
+
+    const dp=makeButton("Generate DP",()=>{
+      if(!window.FHDP){
+        message("DP Generator unavailable.");
+        return;
+      }
+
+      window.FHDP.open({
+        ...host,
+        poppo_id:host.id,
+        poppoId:host.id,
+        host_name:host.name
+      },{
+        tag:tagOf(host),
+        profile:card,
+        gender:host.gender
+      });
+    },false);
+
+    const link=element("a","","View Profile");
+    link.href="https://www.poppo.com/@"+host.id;
+    link.target="_blank";
+    link.rel="noopener noreferrer";
+
+    actions.append(
+      dp,
+      makeButton("Check Status",()=>runRefresh([host],false)),
+      makeButton("Refresh Name",()=>runRefresh([host],true)),
+      link
+    );
+
+    if(host.type==="ordinary"){
+  actions.append(
+    makeButton("Edit Host",()=>openHostEdit(host))
+  );
+
+  meta.textContent+=" | "+
+    (host.gender==="female" ? "Female" : "Male");
+}
+
+card.append(identity,statusRow,actions);
+    $("hosts").append(card);
+
+    cards.set(host.id,{
+      card,avatar,name,status,checked
+    });
+
+    updateCard(host);
+  }
+
+  applyFilters();
+}
+
+function updateCard(host){
+  const ui=cards.get(host.id);
+  if(!ui) return;
+
+  ui.name.textContent=host.name;
+  ui.status.textContent=host.statusLabel || "NOT CHECKED";
+  ui.status.style.color=host.statusColor || "#aaa";
+
+  ui.checked.textContent=host.checked
+    ? "Checked: "+host.checked : "";
+
+  if(host.avatar && ui.avatar.dataset.source!==host.avatar){
+    ui.avatar.dataset.source=host.avatar;
+
+    const original=host.avatar.replace(
+      /-\d+x\d+(?=\?|$)/,""
+    );
+
+    ui.avatar.onerror=()=>{
+      ui.avatar.onerror=()=>{
+        ui.avatar.onerror=null;
+        ui.avatar.src="images/logo.png";
+      };
+      ui.avatar.src=host.avatar;
+    };
+
+    ui.avatar.src=original;
+  }
+}
+
+function statusMatches(host,filter){
+  if(!filter) return true;
+  if(filter==="broadcast"){
+    return ["live","party"].includes(host.status);
+  }
+  return host.status===filter;
+}
+
+function applyFilters(){
+  const search=$("search").value.trim().toLowerCase();
+  const category=$("category").value;
+  const status=$("statusFilter").value;
+
+  for(const host of hosts.values()){
+    const matchName=(host.name+" "+host.id).toLowerCase().includes(search);
+
+    const matchType=!category ||
+      host.entries.some(e=>e.type===category);
+
+    const visible=matchName &&
+      matchType &&
+      statusMatches(host,status);
+
+    const card=cards.get(host.id)?.card;
+
+    if(card) card.hidden=!visible;
+  }
+
+  const categoryTotal=[...hosts.values()].filter(
+    h=>!category || h.entries.some(e=>e.type===category)
+  ).length;
+
+  const visibleCount=[...cards.values()].filter(
+    ui=>!ui.card.hidden
+  ).length;
+
+  $("filterSummary").textContent=
+    (category ? labels[category] : "All Hosts")+
+    " | Showing "+visibleCount+" of "+categoryTotal+" hosts";
+
+  renderStats();
+}
+
+function renderStats(){
+  const all=[...hosts.values()];
+  const selected=$("category").value;
+
+  const list=selected
+    ? all.filter(h=>h.entries.some(e=>e.type===selected))
+    : all;
+
+  for(const option of $("category").options){
+    const type=option.value;
+
+    const count=type
+      ? all.filter(h=>h.entries.some(e=>e.type===type)).length
+      : all.length;
+
+    option.textContent=
+      (type ? labels[type] : "All Categories")+
+      " ("+count+")";
+  }
+
+  const stats=[
+    [selected ? labels[selected]+" Total" : "Total Hosts","",list.length,"#f4cf67"],
+    ["Live Now","live",list.filter(h=>h.status==="live").length,"#e879f9"],
+    ["In Party","party",list.filter(h=>h.status==="party").length,"#fb923c"],
+    ["Live & Party","broadcast",list.filter(h=>statusMatches(h,"broadcast")).length,"#f4cf67"],
+    ["Online","online",list.filter(h=>h.status==="online").length,"#4ade80"],
+    ["Not Live / Party","idle",list.filter(h=>h.status==="idle").length,"#aaa"],
+    ["Unknown","unknown",list.filter(h=>h.status==="unknown").length,"#aaa"]
+  ];
+
+  $("stats").replaceChildren();
+
+  for(const [title,filter,count,color] of stats){
+    const box=element("button","stat");
+    const value=element("strong","",count);
+    value.style.color=color;
+
+    box.append(element("span","",title),value);
+
+    box.onclick=()=>{
+      $("statusFilter").value=filter;
+      applyFilters();
+    };
+
+    $("stats").append(box);
+  }
+}
+
+async function runRefresh(list,updateNames){
+  if(busy || !list.length) return;
+
+  setBusy(true);
+
+  let done=0,updated=0,unchanged=0,failed=0,index=0;
+
+  async function worker(){
+    while(index<list.length){
+      const host=list[index++];
+
+      try{
+        const data=await getProfile(host.id);
+        applyProfile(host,data);
+
+        if(updateNames){
+          if(await persistName(host,data)) updated++;
+          else unchanged++;
+        }
+
+      }catch(error){
+        failed++;
+
+        if(!host.checked){
+          host.status="unknown";
+          host.statusLabel="UNAVAILABLE";
+          host.statusColor="#fbbf24";
+        }
+
+        console.warn("Host refresh failed:",host.id,error);
+      }
+
+      done++;
+      updateCard(host);
+      applyFilters();
+
+      message(
+        (updateNames?"Refreshing names: ":"Checking statuses: ")+
+        done+" / "+list.length
+      );
+
+      await sleep(350);
+    }
+  }
+
+  try{
+    await Promise.all([worker(),worker(),worker()]);
+  }finally{
+    setBusy(false);
+
+    message(
+      updateNames
+      ? "Names: "+updated+" updated, "+unchanged+" unchanged, "+failed+" failed."
+      : "Statuses: "+(done-failed)+" checked, "+failed+" failed."
+    );
+  }
+}
+
+$("search").oninput=applyFilters;
+$("category").onchange=applyFilters;
+$("statusFilter").onchange=applyFilters;
+
+$("refreshStatus").onclick=()=>{
+  runRefresh([...hosts.values()],false);
+};
+
+$("refreshNames").onclick=()=>{
+  runRefresh([...hosts.values()],true);
+};
+
+let verifiedHost = null;
+let verifyTimer = null;
+let verifyVersion = 0;
+
+function resetVerification(){
+  clearTimeout(verifyTimer);
+  verifyVersion++;
+  verifiedHost=null;
+
+  $("saveOrdinaryHost").disabled=true;
+  $("verifiedName").textContent="Enter Poppo ID";
+  $("verifiedPhoto").src="images/logo.png";
+  $("verifyStatus").textContent="Waiting for verification";
+  $("verifyStatus").style.color="#aaa";
+}
+
+$("addHost").onclick=()=>{
+  if(busy) return;
+
+  $("addForm").reset();
+  resetVerification();
+  $("addDialog").showModal();
+};
+
+$("cancelAdd").onclick=()=>{
+  if(busy) return;
+
+  resetVerification();
+  $("addDialog").close();
+};
+
+$("addDialog").addEventListener("cancel",event=>{
+  if(busy){
+    event.preventDefault();
+    return;
+  }
+  resetVerification();
+});
+
+$("newId").autocomplete="off";
+
+$("newId").oninput=()=>{
+  resetVerification();
+
+  const id=$("newId").value.trim();
+  const version=verifyVersion;
+
+  if(!/^\d+$/.test(id)) return;
+
+  if(hosts.has(id)){
+    $("verifiedName").textContent=hosts.get(id).name;
+    $("verifyStatus").textContent="Host already registered";
+    $("verifyStatus").style.color="#fbbf24";
+    return;
+  }
+
+  $("verifyStatus").textContent="Checking Poppo ID...";
+
+  verifyTimer=setTimeout(async()=>{
+
+    try{
+      const data=await getProfile(id);
+
+      if(
+        version!==verifyVersion ||
+        $("newId").value.trim()!==id ||
+        !$("addDialog").open
+      ) return;
+
+      if(typeof data.nickname!=="string" || !data.nickname.trim()){
+        throw new Error("Name unavailable");
+      }
+
+      verifiedHost={id,data};
+
+      $("verifiedName").textContent=data.nickname.trim();
+
+      const avatar=allowedAvatar(data.avatar_url);
+
+      if(avatar){
+        $("verifiedPhoto").onerror=()=>{
+          $("verifiedPhoto").onerror=null;
+          $("verifiedPhoto").src="images/logo.png";
+        };
+
+        $("verifiedPhoto").src=avatar;
+      }
+
+      $("verifyStatus").textContent="Verified - ID: "+id;
+      $("verifyStatus").style.color="#4ade80";
+
+      $("saveOrdinaryHost").disabled=false;
+
+    }catch(error){
+
+      if(version!==verifyVersion) return;
+
+      verifiedHost=null;
+
+      $("verifiedName").textContent="Profile unavailable";
+      $("verifyStatus").textContent="Check the ID or try again.";
+      $("verifyStatus").style.color="#f87171";
+
+      $("saveOrdinaryHost").disabled=true;
+    }
+
+  },700);
+};
+
+$("addForm").onsubmit=async event=>{
+  event.preventDefault();
+
+  if(busy || !ordinaryReady || !allSourcesReady) return;
+
+  const id=$("newId").value.trim();
+
+  if(!verifiedHost || verifiedHost.id!==id){
+    alert("Please verify the host first.");
+    return;
+  }
+
+  if(hosts.has(id)){
+    alert("This host is already registered.");
+    return;
+  }
+
+  const data=verifiedHost.data;
+  const gender=$("newGender").value;
+
+  setBusy(true);
+
+  $("newId").disabled=true;
+  $("newGender").disabled=true;
+  $("cancelAdd").disabled=true;
+  $("saveOrdinaryHost").disabled=true;
+  $("saveOrdinaryHost").textContent="Saving...";
+
+  try{
+    const row={
+      poppo_id:id,
+      host_name:data.nickname.trim(),
+      gender,
+      is_active:true
+    };
+
+    const rows=await fhSendingRequest("fh_ordinary_hosts",{
+      method:"POST",
+      headers:{Prefer:"return=representation"},
+      body:JSON.stringify(row)
+    });
+
+    if(!Array.isArray(rows) || !rows.length){
+      throw new Error("Host was not saved.");
+    }
+
+    ingest(row,"fh_ordinary_hosts","ordinary");
+    applyProfile(hosts.get(id),data);
+
+    $("addDialog").close();
+    resetVerification();
+    buildCards();
+
+    message("Ordinary Host saved successfully.");
+
+  }catch(error){
+    alert(error.message || "Unable to save host.");
+  }finally{
+    setBusy(false);
+
+    $("newId").disabled=false;
+    $("newGender").disabled=false;
+    $("cancelAdd").disabled=false;
+    $("saveOrdinaryHost").textContent="Save Host";
+
+    $("saveOrdinaryHost").disabled=
+      !verifiedHost || verifiedHost.id!==$("newId").value.trim();
+  }
+};
+
+let editingHostId=null;
+
+function openHostEdit(host){
+  if(busy || host.type!=="ordinary") return;
+
+  editingHostId=host.id;
+
+  $("editHostName").value=host.name;
+  $("editHostId").value=host.id;
+
+  $("editHostGender").value=
+    host.gender==="female" ? "female" : "male";
+
+  $("editHostDialog").showModal();
+}
+
+$("cancelHostEdit").onclick=()=>{
+  if(busy) return;
+
+  editingHostId=null;
+  $("editHostDialog").close();
+};
+
+$("editHostDialog").addEventListener("cancel",event=>{
+  if(busy) event.preventDefault();
+  else editingHostId=null;
+});
+
+$("editHostForm").onsubmit=async event=>{
+  event.preventDefault();
+
+  if(busy) return;
+
+  const host=hosts.get(editingHostId);
+
+  if(!host || host.type!=="ordinary") return;
+
+  const gender=$("editHostGender").value;
+
+  if(!["male","female"].includes(gender)) return;
+
+  setBusy(true);
+
+  $("saveHostEdit").disabled=true;
+  $("cancelHostEdit").disabled=true;
+  $("editHostGender").disabled=true;
+
+  try{
+    const rows=await fhSendingRequest(
+      "fh_ordinary_hosts?poppo_id=eq."+
+      encodeURIComponent(host.id),
+      {
+        method:"PATCH",
+        headers:{Prefer:"return=representation"},
+        body:JSON.stringify({gender})
+      }
+    );
+
+    if(
+      !Array.isArray(rows) ||
+      !rows.some(row=>
+        String(row.poppo_id)===host.id &&
+        row.gender===gender
+      )
+    ){
+      throw new Error("Gender update could not be confirmed.");
+    }
+
+    host.gender=gender;
+
+    $("editHostDialog").close();
+
+    editingHostId=null;
+
+    buildCards();
+
+    message("Host details updated successfully.");
+
+  }catch(error){
+    alert(error.message || "Unable to update host.");
+  }finally{
+    setBusy(false);
+
+    $("saveHostEdit").disabled=false;
+    $("cancelHostEdit").disabled=false;
+    $("editHostGender").disabled=false;
+  }
+};
+
+await loadHosts();
+
+if(hosts.size){
+  await runRefresh([...hosts.values()],false);
+}
+
+})();
+</script>
+</body>
+</html>
