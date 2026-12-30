@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<title>Withdrawal Management | FH EMPIRE</title>
+
+<style>
+:root {
+  color-scheme:dark;
+  --bg:#0b0b0c;
+  --panel:#171719;
+  --line:#35332c;
+  --gold:#f5cc65;
+  --muted:#a7a7a7;
+  --green:#77dfa0;
+  --red:#ff9188;
+}
+
+* {box-sizing:border-box}
+
+body {
+  margin:0;
+  background:var(--bg);
+  color:#f4f4f4;
+  font:14px Arial,sans-serif;
+}
+
+main {
+  max-width:1320px;
+  margin:auto;
+  padding:22px;
+}
+
+h1,h2,h3,p {margin:0}
+h1 {font-size:25px}
+h2 {
+  font-size:18px;
+  color:var(--gold);
+  margin-bottom:15px;
+}
+h3 {font-size:15px}
+small,.muted {color:var(--muted)}
+
+header {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:20px;
+  margin-bottom:24px;
+}
+
+.brand {
+  display:flex;
+  align-items:center;
+  gap:12px;
+}
+
+.brand img {
+  width:44px;
+  height:44px;
+  object-fit:contain;
+}
+
+.brand small {
+  display:block;
+  margin-top:6px;
+}
+
+a {
+  color:var(--gold);
+  text-decoration:none;
+}
+
+button,input,select {
+  font:inherit;
+  color:inherit;
+}
+
+button {
+  cursor:pointer;
+  padding:10px 14px;
+  border-radius:9px;
+  border:1px solid #66552b;
+  background:#252116;
+  color:var(--gold);
+  font-weight:700;
+}
+
+button.primary {
+  background:var(--gold);
+  color:#15110a;
+  border:0;
+}
+
+button:disabled {
+  opacity:.45;
+  cursor:not-allowed;
+}
+
+button:hover:not(:disabled) {
+  filter:brightness(1.13);
+}
+
+input,select {
+  min-width:0;
+  width:100%;
+  background:#0e0e10;
+  border:1px solid var(--line);
+  padding:11px;
+  border-radius:8px;
+  outline:none;
+}
+
+input:focus,select:focus {
+  border-color:var(--gold);
+}
+
+input[type=checkbox] {
+  width:auto;
+  accent-color:var(--gold);
+}
+
+label {
+  display:grid;
+  gap:6px;
+  color:#ccc;
+  font-size:12px;
+}
+
+label.check {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  line-height:1.5;
+}
+
+.panel {
+  padding:20px;
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:14px;
+  margin-bottom:16px;
+}
+
+.grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(175px,1fr));
+  gap:13px;
+}
+
+.row {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+}
+
+.push {margin-left:auto}
+
+.tabs {
+  display:flex;
+  gap:7px;
+  flex-wrap:wrap;
+  margin:16px 0;
+}
+
+.tabs button[aria-selected=true] {
+  background:var(--gold);
+  color:#16120b;
+}
+
+.section {
+  display:grid;
+  grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);
+  gap:16px;
+}
+
+.summary {
+  display:grid;
+  gap:9px;
+  margin:13px 0;
+}
+
+.sumrow {
+  display:flex;
+  justify-content:space-between;
+  gap:15px;
+  padding:8px 0;
+  border-bottom:1px solid #343434;
+}
+
+.sumrow b {
+  text-align:right;
+  font-variant-numeric:tabular-nums;
+}
+
+.total {
+  padding:14px;
+  background:#242015;
+  border:1px solid #66552b;
+  border-radius:10px;
+}
+
+.total strong {
+  display:block;
+  color:var(--green);
+  font-size:23px;
+  margin-top:8px;
+}
+
+.notice {
+  padding:12px 14px;
+  background:#252116;
+  color:#f2d78e;
+  border:1px solid #66552b;
+  border-radius:8px;
+  margin:12px 0;
+  line-height:1.5;
+}
+
+.error {color:var(--red)}
+.ok {color:var(--green)}
+
+#message {
+  min-height:22px;
+  margin:8px 0 15px;
+  white-space:pre-wrap;
+}
+
+.cards {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(210px,1fr));
+  gap:10px;
+}
+
+.card {
+  border:1px solid var(--line);
+  background:#111113;
+  border-radius:9px;
+  padding:12px;
+  display:grid;
+  gap:7px;
+}
+
+.card .big {
+  font-size:19px;
+  color:var(--gold);
+  font-weight:700;
+}
+
+.card h3 {overflow-wrap:anywhere}
+.scroll {overflow-x:auto}
+
+table {
+  width:100%;
+  border-collapse:collapse;
+  min-width:520px;
+}
+
+td,th {
+  text-align:left;
+  padding:10px;
+  border-bottom:1px solid var(--line);
+  font-size:13px;
+}
+
+th {
+  color:var(--muted);
+  font-weight:500;
+}
+
+td b {color:var(--gold)}
+
+.status {
+  color:var(--gold);
+  font-weight:bold;
+}
+
+.status.paid {color:var(--green)}
+
+dialog {
+  background:var(--panel);
+  color:white;
+  border:1px solid #75602c;
+  border-radius:14px;
+  width:min(660px,94vw);
+  max-height:94vh;
+  padding:18px;
+}
+
+dialog::backdrop {background:#000b}
+
+dialog img {
+  width:100%;
+  height:auto;
+  display:block;
+  margin:14px auto;
+  max-width:520px;
+}
+
+dialog .row {
+  position:sticky;
+  top:0;
+  background:var(--panel);
+  padding-bottom:8px;
+  z-index:1;
+}
+
+[hidden] {display:none!important}
+
+@media(max-width:760px) {
+  main {padding:12px}
+  .section {grid-template-columns:1fr}
+  .panel {padding:14px}
+  h1 {font-size:19px}
+  .grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .brand img {width:35px;height:35px}
+  .row>button {flex-shrink:0}
+  .tabs button {flex:1 1 40%}
+}
+
+@media(max-width:380px) {
+  .grid {grid-template-columns:1fr}
+}
+</style>
+</head>
+
+<body>
+<main>
+
+<header>
+  <div class="brand">
+    <img src="images/logo.png" alt=""
+         onerror="this.hidden=true">
+    <div>
+      <h1>Withdrawal Management</h1>
+      <small>FH EMPIRE • Sending & Settlement</small>
+    </div>
+  </div>
+  <a href="admin.html">Back to Admin</a>
+</header>
+
+<div id="demoNotice" class="notice" hidden>
+  DEMO • Sample data only. Saves are disabled.
+  Nothing is written to Supabase.
+</div>
+
+<p id="message" role="status">Loading...</p>
+
+<section class="panel">
+
+<h2>Customer / Host / Agent</h2>
+
+<div class="grid">
+
+<label>
+  Poppo ID
+  <input id="pid" inputmode="numeric"
+         autocomplete="off" placeholder="Enter ID">
+</label>
+
+<div class="row" style="align-self:end">
+  <button id="lookup" class="primary">Find Profile</button>
+</div>
+
+<label>
+  Category
+  <select id="kind">
+    <option value="customer">Customer</option>
+    <option value="host">Agency Host</option>
+    <option value="agent">Under Agent</option>
+  </select>
+</label>
+
+<label>
+  Name
+  <input id="pname" autocomplete="off">
+</label>
+
+</div>
+
+<div class="grid" style="margin-top:13px">
+
+<label>
+  PKR per USD
+  <input id="rate" type="number"
+         min=".01" step=".01" value="280">
+</label>
+
+<label>
+  Coins per USD
+  <input id="coinrate" type="number"
+         min="1" step="1" value="9700">
+</label>
+
+<label>
+  Coins per PKR
+  <input id="pkrcoin" type="number"
+         min=".0001" step=".0001" value="32">
+</label>
+
+<label>
+  WhatsApp (optional)
+  <input id="phone" type="tel">
+</label>
+
+</div>
+
+<div class="row" style="margin-top:12px">
+  <small id="profileState">Find a profile to begin.</small>
+  <button class="push" id="saveProfile" disabled>
+    Save Profile / Rates
+  </button>
+</div>
+
+<div class="notice" id="legacy" hidden>
+  Existing managed host. Old sending and withdrawals
+  stay in their original modules until migration is verified.
+  Do not enter the same withdrawal or sending twice.
+</div>
+
+</section>
+
+<nav class="tabs">
+  <button data-tab="settle" aria-selected="true">
+    New Settlement
+  </button>
+  <button data-tab="send">Sending & Gifts</button>
+  <button data-tab="history">Withdrawal History</button>
+  <button data-tab="directory">Directory</button>
+</nav>
+
+<section id="settle" class="tab">
+
+<div class="section">
+
+<div>
+
+<div class="panel">
+  <h2>Withdrawal Details</h2>
+
+  <div class="grid">
+
+    <label>
+      Withdrawal date
+      <input id="wdate" type="date">
+    </label>
+
+    <label>
+      Gross points (optional)
+      <input id="gross" type="number"
+             min="1" step="1" placeholder="900000">
+    </label>
+
+    <label>
+      Net USD received (after fee)
+      <input id="received" type="number"
+             min=".01" step=".01" placeholder="89.00">
+    </label>
+
+    <label>
+      Platform reference (optional)
+      <input id="reference" placeholder="Withdrawal reference">
+    </label>
+
+  </div>
+
+  <div class="grid" style="margin-top:14px">
+
+    <label>
+      Payment option
+      <select id="mode">
+        <option value="none">Cash only</option>
+        <option value="usd">USD to coins / mixed</option>
+        <option value="package">Requested coins / mixed</option>
+      </select>
+    </label>
+
+    <label id="usdWrap" hidden>
+      USD to convert to coins
+      <input id="coinusd" type="number"
+             min=".01" step=".01">
+    </label>
+
+    <label id="packageWrap" hidden>
+      Requested coins
+      <input id="packagecoins" type="number"
+             min="1" step="1">
+    </label>
+
+    <label id="priceWrap" hidden>
+      Custom coins price (optional)
+      <input id="packageprice" type="number"
+             min=".01" step=".01" placeholder="Auto rate">
+    </label>
+
+  </div>
+
+</div>
+
+<div class="panel">
+  <div class="row">
+    <h2>Pending Sending & Gifts</h2>
+    <button id="selectAll" class="push">Select All</button>
+    <button id="clearAll">Clear</button>
+  </div>
+  <div id="pending"><small>Select a profile.</small></div>
+</div>
+
+</div>
+
+<div class="panel">
+
+  <h2>Settlement Preview</h2>
+
+  <div id="preview" class="summary"></div>
+
+  <div class="grid">
+
+    <div class="total">
+      <small>Cash payable</small>
+      <strong id="cashTotal">Rs. 0.00</strong>
+    </div>
+
+    <div class="total">
+      <small>Coins payable</small>
+      <strong id="coinsTotal">0</strong>
+    </div>
+
+  </div>
+
+  <p id="previewError" class="error"
+     style="margin:12px 0"></p>
+
+  <label class="check">
+    <input id="ack" type="checkbox">
+    I checked this withdrawal and sending are not
+    already recorded in the existing management system.
+  </label>
+
+  <div class="row" style="margin-top:15px">
+    <button id="saveWithdrawal" class="primary" disabled>
+      Save Settlement
+    </button>
+    <button id="demoInvoice" hidden>Demo Invoice</button>
+  </div>
+
+  <small>Payments are recorded separately after actual delivery.</small>
+
+</div>
+
+</div>
+
+</section>
+
+<section id="send" class="tab" hidden>
+
+<div class="section">
+
+<div class="panel">
+  <h2>Record Sending / Gift</h2>
+
+  <div class="grid">
+
+    <label>
+      Poppo date
+      <input id="sdate" type="date">
+    </label>
+
+    <label>
+      Type
+      <select id="stype">
+        <option value="agency">FH EMPIRE Sending</option>
+        <option value="host_arranged">Host Arranged Sending</option>
+        <option value="topup_gift">Withdrawal Top-up Gift</option>
+      </select>
+    </label>
+
+    <label id="smodeWrap">
+      Paid sending input
+      <select id="smode">
+        <option value="coins">Gift coins (exact)</option>
+        <option value="points">Receiving points (50K gifts)</option>
+      </select>
+    </label>
+
+    <label id="scoinsWrap">
+      Gift coins
+      <input id="scoins" type="number" min="1" step="1">
+    </label>
+
+    <label id="spointsWrap" hidden>
+      Total receiving points
+      <input id="spoints" type="number"
+             min="0" step="1" placeholder="121000">
+    </label>
+
+    <label id="purchaseWrap" hidden>
+      Purchase rate / 100K (PKR)
+      <input id="purchase" type="number"
+             min=".01" step=".01">
+    </label>
+
+    <label id="chargeWrap">
+      Charges / 100K (PKR)
+      <input id="charges" type="number"
+             min="0" step=".01" value="0">
+    </label>
+
+    <label id="giftWrap" hidden>
+      Gift price PKR (optional)
+      <input id="giftprice" type="number"
+             min="0" step=".01" placeholder="Auto rate">
+    </label>
+
+    <label>
+      Actual agency cost (optional)
+      <input id="agencycost" type="number"
+             min="0" step=".01">
+    </label>
+
+    <label>
+      Notes
+      <input id="snotes">
+    </label>
+
+  </div>
+
+  <label class="check" style="margin-top:14px">
+    <input id="sendAck" type="checkbox">
+    This is a new entry, not already recorded elsewhere.
+  </label>
+
+  <div class="row" style="margin-top:12px">
+    <button id="saveSending" class="primary" disabled>
+      Save Sending Record
+    </button>
+  </div>
+
+</div>
+
+<div class="panel">
+
+  <h2>Sending Preview</h2>
+  <div id="sendPreview" class="summary"></div>
+
+  <p class="muted">
+    Points mode counts complete 35,000-point blocks
+    (50K gift coins). Remaining points stay with the host
+    and are already included in the actual withdrawal.
+    Top-up gifts deduct their price only.
+  </p>
+
+</div>
+
+</div>
+
+<div class="panel">
+  <h2>Selected Profile — Sending Ledger</h2>
+  <div id="sendingLedger" class="scroll"></div>
+</div>
+
+</section>
+
+<section id="history" class="tab" hidden>
+
+<div class="panel">
+
+<div class="row">
+  <h2>Withdrawal History</h2>
+  <button id="allHistory" class="push">All Profiles</button>
+  <button id="reloadHistory">Refresh</button>
+</div>
+
+<small id="historyScope">All withdrawals in the new ledger</small>
+
+<div id="overview" class="cards" style="margin:14px 0"></div>
+<div id="historyList" class="scroll"></div>
+
+</div>
+
+</section>
+
+<section id="directory" class="tab" hidden>
+
+<div class="panel">
+
+<div class="row">
+  <h2>Customer & Agent Directory</h2>
+  <button id="reloadDirectory" class="push">Refresh Directory</button>
+</div>
+
+<div class="grid">
+
+  <label>
+    Search name / ID
+    <input id="search" placeholder="Search">
+  </label>
+
+  <label>
+    Category
+    <select id="dirFilter">
+      <option value="all">All</option>
+      <option value="host">Hosts</option>
+      <option value="customer">Customers</option>
+      <option value="agent">Under Agents</option>
+    </select>
+  </label>
+
+</div>
+
+<div id="directoryList" class="cards"
+     style="margin-top:16px"></div>
+
+</div>
+
+</section>
+
+<dialog id="payDialog">
+
+<div class="row">
+  <h2 style="margin:0">Record Actual Payment</h2>
+  <button class="push" data-close="payDialog">Close</button>
+</div>
+
+<p id="payInfo" class="notice"></p>
+
+<div class="grid">
+
+  <label>
+    Payment date
+    <input id="payDate" type="date">
+  </label>
+
+  <label>
+    Cash paid (PKR)
+    <input id="payCash" type="number" min="0" step=".01">
+  </label>
+
+  <label>
+    Coins delivered
+    <input id="payCoins" type="number" min="0" step="1">
+  </label>
+
+  <label>
+    Method
+    <input id="payMethod" placeholder="Easypaisa / Bank / Coins">
+  </label>
+
+  <label>
+    Payment reference
+    <input id="payRef">
+  </label>
+
+</div>
+
+<p id="payError" class="error" style="margin:12px 0"></p>
+
+<button id="confirmPayment" class="primary">
+  Confirm Actual Payment
+</button>
+
+</dialog>
+
+<dialog id="invoiceDialog">
+
+<div class="row">
+  <button id="jpg">JPG</button>
+  <button id="pdf">PDF</button>
+  <button id="shareJpg">Share JPG</button>
+  <button id="sharePdf">Share PDF</button>
+  <button id="copyMessage">Copy Message</button>
+  <button data-close="invoiceDialog" class="push">Close</button>
+</div>
+
+<p id="invoiceStatus" role="status"></p>
+
+<img id="invoiceImage" alt="Withdrawal invoice preview">
+
+</dialog>
+
+</main>
+
+<script src="sending-supabase.js"></script>
+<script src="withdrawal-management.js"></script>
+
+</body>
+</html>
