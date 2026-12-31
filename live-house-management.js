@@ -935,6 +935,270 @@
     return element("span", prettyStatus(status), "badge " + status);
   }
 
+  // ==========================================
+  // HOST ANNOUNCEMENT GENERATOR (local drafts only)
+  // ==========================================
+  const ANN_GUIDE_URL = "https://fhempire.com/live-house-guide.html";
+  const ANN_STATUS = [
+    {key:"approved", title:"✅ *ELIGIBLE — APPROVED*", instruction:"Aap Livehouse ke liye eligible hain. Apna slot Poppo App mein khud book karein."},
+    {key:"pending", title:"⏳ *ELIGIBILITY PENDING*", instruction:"Aapki application review mein hai. Official approval ka intezar karein."},
+    {key:"not_applied", title:"📝 *ELIGIBILITY NOT APPLIED*", instruction:"Pehle required details aur clear streaming video agency ko provide karein."},
+    {key:"rejected", title:"❗ *NOT ELIGIBLE — APPLICATION REJECTED*", instruction:"Apni eligibility application ki requirements improve karein aur agency se guidance lein."},
+    {key:"revoked", title:"❗ *ELIGIBILITY REVOKED*", instruction:"Dobara booking se pehle agency se current eligibility confirm karein."}
+  ];
+  const ANN_REASONS = [
+    ["Background", "Live background clean aur attractive rakhein."],
+    ["Dressing / Outfit", "Proper aur professional dressing par focus karein."],
+    ["Makeup / Presentation", "Apni presentation, grooming aur appearance improve karein."],
+    ["Lighting / Camera", "Lighting achhi rakhein aur face/camera clear rakhein."],
+    ["Audio Quality", "Live audio clear rakhein; bina audio ki video accept nahi hogi."],
+    ["Active Hosting", "Live mein active reh kar viewers se baat karein; silent hosting se parhez karein."],
+    ["Content / Atmosphere", "Engaging content aur positive live atmosphere improve karein."],
+    ["Streaming Video Quality", "Clear, proper quality ki Poppo streaming video provide karein."],
+    ["Fresh Application Video", "New Poppo Live streaming video audio ke sath record karke agency ko send karein."]
+  ];
+  const annDraft = {selected:new Set(), reasons:new Map()};
+  let annVisible = [];
+
+  function annHostStatus(id) {
+    const status = eligibilityStatus(id);
+    return ANN_STATUS.some(row=>row.key===status)?status:"not_applied";
+  }
+  function annSelectedHosts() {
+    return state.hosts.filter(h=>h.is_active && annDraft.selected.has(String(h.poppo_id)));
+  }
+  function annReasonSet(id) {
+    id=String(id);
+    if (!annDraft.reasons.has(id)) annDraft.reasons.set(id,new Set());
+    return annDraft.reasons.get(id);
+  }
+  function annAddReason(id, reason) {
+    const cleaned=String(reason || "").replace(/\s+/g," ").trim().slice(0,120);
+    if (cleaned) annReasonSet(id).add(cleaned);
+  }
+  function annFilteredHosts() {
+    const search=$("lhAnnSearch").value.trim().toLowerCase();
+    const filter=$("lhAnnFilter").value;
+    return state.hosts.filter(host=>{
+      if(!host.is_active) return false;
+      const id=String(host.poppo_id);
+      if(!id.includes(search) && !String(host.host_name||"").toLowerCase().includes(search)) return false;
+      const status=annHostStatus(host.poppo_id);
+      return filter==="all" || (filter==="not_eligible" && status!=="approved") ||
+        (filter==="selected" && annDraft.selected.has(id)) || (filter==="assigned" && annDraft.reasons.get(id)?.size>0) || status===filter;
+    });
+  }
+  function annCleanText(value) {
+    // Keep host names on one line; prevent names accidentally breaking WhatsApp formatting.
+    return String(value||"").replace(/[\r\n\t]+/g," ").replace(/[*_~`]/g,"").trim();
+  }
+  function annGenerate(hosts, mode, includeNames, includeGuide, note) {
+    if (!hosts.length) return "";
+    const lines=["📢 *FH EMPIRE AGENCY — LIVEHOUSE ANNOUNCEMENT*", "━━━━━━━━━━━━━━━━━━", ""];
+    const label=h=>includeNames && annCleanText(h.host_name)? "• "+annCleanText(h.host_name)+" — "+h.poppo_id:"• "+h.poppo_id;
+    const addGroup=(title,group,instruction)=>{
+      if(!group.length)return;
+      lines.push(title,...group.map(label));
+      if(instruction)lines.push(instruction);
+      lines.push("");
+    };
+
+    if (mode==="combined" || mode==="status") {
+      for (const info of ANN_STATUS) addGroup(info.title,hosts.filter(h=>annHostStatus(h.poppo_id)===info.key),info.instruction);
+    }
+    if (mode==="combined" || mode==="improvement") {
+      const assigned=hosts.filter(h=>annDraft.reasons.get(String(h.poppo_id))?.size);
+      if(assigned.length || mode==="improvement") {
+        lines.push("🎯 *LIVE QUALITY — IMPROVEMENT REQUIRED*","Kindly neeche mentioned requirements par focus karein:", "");
+        const reasons = new Set(assigned.flatMap(h=>Array.from(annDraft.reasons.get(String(h.poppo_id)))));
+        const order = ANN_REASONS.map(([key])=>key);
+        for(const reason of Array.from(reasons).sort((a,b)=>{
+          const ai=order.indexOf(a), bi=order.indexOf(b);
+          return (ai<0?999:ai)-(bi<0?999:bi) || a.localeCompare(b);
+        })) {
+          const help=ANN_REASONS.find(([key])=>key===reason)?.[1];
+          addGroup("*"+annCleanText(reason)+"*",assigned.filter(h=>annDraft.reasons.get(String(h.poppo_id)).has(reason)),help);
+        }
+        if(mode==="improvement") addGroup("*General Live Quality Improvement*",hosts.filter(h=>!annDraft.reasons.get(String(h.poppo_id))?.size),
+          "Background, presentation, audio aur active hosting ko behtar banayein.");
+      }
+    }
+    if(mode==="custom") addGroup("*Selected Hosts*",hosts,"");
+    if(note.trim())lines.push("*Additional Instructions:*",note.trim(),"");
+    if(includeGuide)lines.push("📖 *Livehouse Guide & Rules:*",ANN_GUIDE_URL,"");
+    lines.push("Thank you for your cooperation!","*FH EMPIRE AGENCY*");
+    return lines.join("\n");
+  }
+  function annUpdatePreview() {
+    const hosts=annSelectedHosts();
+    const mode=$("lhAnnMode").value;
+    $("lhAnnImprovementPanel").hidden=!(mode==="combined"||mode==="improvement");
+    $("lhAnnCount").textContent=hosts.length+" selected · "+annVisible.length+" shown";
+    $("lhAnnAssignedCount").textContent=hosts.filter(h=>annDraft.reasons.get(String(h.poppo_id))?.size).length+" selected hosts have assigned improvements.";
+    $("lhAnnPreview").value=annGenerate(hosts,mode,$("lhAnnNames").checked,$("lhAnnGuide").checked,$("lhAnnExtra").value);
+    $("lhAnnCopy").disabled=!hosts.length;
+    $("lhAnnCopyIds").disabled=!hosts.length;
+    $("lhAnnShare").disabled=!hosts.length;
+    $("lhAnnAddReasons").disabled=!hosts.length;
+    $("lhAnnRemoveReasons").disabled=!hosts.length;
+    $("lhAnnSelectAll").disabled=!annVisible.length;
+    $("lhAnnDeselectShown").disabled=!annVisible.some(h=>annDraft.selected.has(String(h.poppo_id)));
+  }
+  function annRenderHosts() {
+    annVisible=annFilteredHosts();
+    const container=$("lhAnnHosts");
+    const scrollTop=container.scrollTop;
+    container.replaceChildren();
+    const mode=$("lhAnnMode").value;
+    const canEdit=mode==="combined"||mode==="improvement";
+    for(const host of annVisible) {
+      const id=String(host.poppo_id);
+      const selected=annDraft.selected.has(id);
+      const row=element("div",undefined,"lh-ann-host"+(selected?" selected":""));
+      const label=element("label",undefined,"lh-ann-person");
+      const check=element("input");
+      check.type="checkbox"; check.checked=selected;
+      check.setAttribute("aria-label","Select "+String(host.host_name||id)+" "+id);
+      const text=element("span",undefined,"lh-ann-identity");
+      text.append(element("strong",host.host_name||"Host"), element("small","Poppo ID: "+id),statusBadge(annHostStatus(host.poppo_id)));
+      label.append(check,text);row.append(label);
+      check.addEventListener("change",()=>{
+        if(check.checked)annDraft.selected.add(id);else annDraft.selected.delete(id);
+        annRenderHosts();
+        // Preserve keyboard focus when list is re-rendered.
+        const next=Array.from(container.querySelectorAll('input[type="checkbox"]')).find(x=>x.getAttribute("aria-label")===check.getAttribute("aria-label"));
+        next?.focus({preventScroll:true});
+      });
+      if(selected&&canEdit) {
+        const tools=element("div",undefined,"lh-ann-individual");
+        const select=element("select");
+        select.setAttribute("aria-label","Assign improvement to "+id);
+        const initial=element("option","Individual improvement…");initial.value="";select.append(initial);
+        for(const [reason] of ANN_REASONS) {
+          const option=element("option",reason);option.value=reason;select.append(option);
+        }
+        const add=button("Add",()=>{
+          if(select.value) {annAddReason(id,select.value);annRenderHosts();}
+        });
+        tools.append(select,add);
+        row.append(tools);
+        const tags=element("div",undefined,"lh-ann-tags");
+        for(const reason of annDraft.reasons.get(id)||[]) {
+          const tag=button(reason+" ×",()=>{
+            annReasonSet(id).delete(reason);
+            annRenderHosts();
+          });
+          tag.setAttribute("aria-label","Remove "+reason+" from "+id);
+          tags.append(tag);
+        }
+        row.append(tags);
+      }
+      container.append(row);
+    }
+    if(!annVisible.length)container.append(element("p","No matching active hosts.","muted"));
+    container.scrollTop=scrollTop;
+    annUpdatePreview();
+  }
+  function annSelectDisplayed(select=true) {
+    for(const host of annVisible){
+      if(select)annDraft.selected.add(String(host.poppo_id));
+      else annDraft.selected.delete(String(host.poppo_id));
+    }
+    annRenderHosts();
+  }
+  function openAnnouncement(host=null) {
+    if(state.busy || $("lhMain").hidden)return;
+    if(host) {
+      annDraft.selected.add(String(host.poppo_id));
+      $("lhAnnFilter").value="selected";
+      $("lhAnnSearch").value="";
+    }
+    message("lhAnnStatus","");
+    annRenderHosts();
+    if (!$("lhAnnouncementDialog").open) $("lhAnnouncementDialog").showModal();
+  }
+  function annSetup() {
+    const reasons=$("lhAnnReasons");
+    for(const [reason] of ANN_REASONS) {
+      const label=element("label",undefined,"lh-ann-check");
+      const check=element("input");check.type="checkbox";check.value=reason;
+      label.append(check,document.createTextNode(reason));
+      reasons.append(label);
+    }
+    $("lhAnnouncementOpen").addEventListener("click",()=>openAnnouncement());
+    $("lhAnnSearch").addEventListener("input",annRenderHosts);
+    $("lhAnnFilter").addEventListener("change",annRenderHosts);
+    $("lhAnnMode").addEventListener("change",annRenderHosts);
+    $("lhAnnSelectAll").addEventListener("click",()=>annSelectDisplayed(true));
+    $("lhAnnDeselectShown").addEventListener("click",()=>annSelectDisplayed(false));
+    $("lhAnnClear").addEventListener("click",()=>{
+      // Clear selection; keep the draft's assigned reasons until explicitly cleared.
+      annDraft.selected.clear();annRenderHosts();
+    });
+    $("lhAnnResetDraft").addEventListener("click",()=>{
+      if ((annDraft.selected.size || annDraft.reasons.size || $("lhAnnExtra").value) && !confirm("Clear this announcement draft and all assigned improvements?")) return;
+      annDraft.selected.clear();annDraft.reasons.clear();
+      $("lhAnnSearch").value="";$("lhAnnFilter").value="all";
+      $("lhAnnMode").value="combined";$("lhAnnExtra").value="";$("lhAnnCustomReason").value="";
+      $("lhAnnNames").checked=true;$("lhAnnGuide").checked=true;
+      for(const el of reasons.querySelectorAll("input:checked"))el.checked=false;
+      annRenderHosts();message("lhAnnStatus","Announcement draft reset.");
+    });
+    $("lhAnnAddReasons").addEventListener("click",()=>{
+      const chosen=Array.from(reasons.querySelectorAll("input:checked")).map(el=>el.value);
+      const custom=$("lhAnnCustomReason").value.trim();
+      if(custom)chosen.push(custom);
+      const hosts=annSelectedHosts();
+      if(!chosen.length||!hosts.length) {
+        message("lhAnnStatus","Choose at least one host and one improvement.",true);return;
+      }
+      for(const host of hosts) for(const reason of chosen)annAddReason(host.poppo_id,reason);
+      for(const el of reasons.querySelectorAll("input:checked"))el.checked=false;
+      $("lhAnnCustomReason").value="";
+      annRenderHosts();
+      message("lhAnnStatus","Improvements assigned to "+hosts.length+" selected host(s).");
+    });
+    $("lhAnnRemoveReasons").addEventListener("click",()=>{
+      for(const host of annSelectedHosts())annDraft.reasons.delete(String(host.poppo_id));
+      annRenderHosts();message("lhAnnStatus","Selected hosts' improvements cleared.");
+    });
+    for(const field of ["lhAnnNames","lhAnnGuide"])$(field).addEventListener("change",annUpdatePreview);
+    $("lhAnnExtra").addEventListener("input",annUpdatePreview);
+    $("lhAnnCopy").addEventListener("click",async()=>{
+      annUpdatePreview();
+      try {
+        if(!$("lhAnnPreview").value)return;
+        await copyText($("lhAnnPreview").value);message("lhAnnStatus","Announcement copied. Review and paste in WhatsApp.");
+      } catch(error){
+        $("lhAnnPreview").focus();$("lhAnnPreview").select();message("lhAnnStatus","Clipboard unavailable. Copy the selected preview manually.",true);
+      }
+    });
+    $("lhAnnCopyIds").addEventListener("click",async()=>{
+      try{
+        const ids=annSelectedHosts().map(h=>h.poppo_id).join("\n");
+        if(!ids)return;
+        await copyText(ids);message("lhAnnStatus","Selected Poppo IDs copied.");
+      }catch(error){message("lhAnnStatus","Clipboard unavailable. Copy IDs from the preview manually.",true);}
+    });
+    $("lhAnnShare").addEventListener("click",async()=>{
+      annUpdatePreview();
+      const text=$("lhAnnPreview").value;
+      if(!text)return;
+      try {
+        if(navigator.share && (!navigator.canShare || navigator.canShare({text}))){
+          await navigator.share({text});
+          message("lhAnnStatus","Share dialog completed. Verify in your hosts group.");
+        }else{
+          await copyText(text);message("lhAnnStatus","Announcement copied. Paste into WhatsApp.");
+        }
+      }catch(error){
+        if(error.name!=="AbortError")message("lhAnnStatus","Sharing unavailable. Use Copy Announcement.",true);
+      }
+    });
+  }
+  annSetup();
+
+
   function renderHosts() {
     const container = $("lhHostList");
     container.replaceChildren();
@@ -977,6 +1241,7 @@
       actions.append(
         button("Refresh Profile", () => refreshLiveHouseProfile(host)),
         button("Edit Host", () => openEdit(host)),
+        ...(host.is_active ? [button("Add to Announcement", () => openAnnouncement(host))] : []),
         button("Records", () => {
           $("lhEligibilitySearch").value = id; $("lhEligibilityFilter").value = "all";
           $("lhApplicationSearch").value = id; $("lhApplicationFilter").value = "all"; $("lhPeriodFilter").value = "all";
@@ -1665,6 +1930,7 @@
     const [hosts,eligibility,schedules] = await Promise.all([loadTable(HOSTS),loadTable(ELIGIBILITY),loadTable(SCHEDULES)]);
     state.hosts=hosts;state.eligibility=eligibility;state.schedules=schedules;
     renderDashboard();renderHosts();renderEligibility();renderApplications();
+    if ($("lhAnnouncementDialog").open) annRenderHosts();
   }
   $("lhHostSearch").addEventListener("input",renderHosts);
   $("lhHostFilter").addEventListener("change",renderHosts);

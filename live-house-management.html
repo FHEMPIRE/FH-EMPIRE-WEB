@@ -440,6 +440,43 @@ video {
 .stat strong {font-variant-numeric:tabular-nums}
 .host-card p,.application p {overflow-wrap:anywhere}
 @media(max-width:600px){ .actions button,.actions .nav {flex:1 1 auto} dialog {padding:15px} }
+.lh-ann-dialog {width:min(1080px,96vw);max-height:94dvh;padding:18px}
+.lh-ann-head {align-items:flex-start}
+.lh-ann-head p {margin:6px 0 0}
+.lh-ann-grid {display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:16px}
+.lh-ann-section {min-width:0;background:#111;border:1px solid var(--border);border-radius:12px;padding:14px}
+.lh-ann-section .field {margin-bottom:12px}
+.lh-ann-section .actions {margin-top:8px}
+.lh-ann-list {max-height:min(54vh,620px);overflow:auto;overscroll-behavior:contain;border:1px solid #3a3429;border-radius:9px}
+.lh-ann-host {padding:12px 10px;border-bottom:1px solid #302c24}
+.lh-ann-host:last-child {border-bottom:0}
+.lh-ann-host.selected {background:#211d12}
+.lh-ann-person {display:flex;align-items:flex-start;gap:9px;cursor:pointer;margin:0}
+.lh-ann-person input,.lh-ann-check input {width:18px;height:18px;flex:0 0 18px;accent-color:var(--gold);margin:1px 0 0}
+.lh-ann-identity {flex:1;min-width:0}
+.lh-ann-identity strong,.lh-ann-identity small {display:block;overflow-wrap:anywhere}
+.lh-ann-identity strong {color:#eee;font-size:14px}
+.lh-ann-identity small {margin:3px 0;color:#b9b9b9;font-size:12px}
+.lh-ann-individual {display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:9px;padding-left:27px}
+.lh-ann-individual select {width:auto;min-width:0;flex:1 1 120px;padding:7px;font-size:12px}
+.lh-ann-individual button,.lh-ann-tags button {font-size:11px;padding:6px 8px}
+.lh-ann-tags {display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;padding-left:27px}
+.lh-ann-tags button {border:1px solid #74612c;color:#f3d783;background:#2a2312;text-align:left;overflow-wrap:anywhere;max-width:100%}
+.lh-ann-count {font-size:13px;color:#e5ca75;margin:12px 0 7px;font-weight:bold}
+.lh-ann-subheading {font-size:14px;font-weight:700;color:var(--gold);margin-top:4px}
+.lh-ann-checks {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin:10px 0}
+.lh-ann-check {display:flex;align-items:flex-start;gap:7px;cursor:pointer;margin:0;font-size:13px;line-height:1.45}
+.lh-ann-preview {min-height:210px;max-height:42vh;resize:vertical;line-height:1.55;font-size:13px}
+.lh-ann-section button:disabled {opacity:.45}
+.lh-ann-section .muted {line-height:1.45}
+@media(max-width:760px) {
+  .lh-ann-dialog {max-width:96vw;padding:12px}
+  .lh-ann-grid {grid-template-columns:minmax(0,1fr)}
+  .lh-ann-list {max-height:38vh}
+  .lh-ann-dialog .lh-ann-actions button {flex:1 1 auto}
+}
+@media(max-width:390px){.lh-ann-checks{grid-template-columns:1fr}}
+
 </style>
 </head>
 
@@ -480,6 +517,7 @@ video {
     <button class="stat" data-view="restricted"><span>Estimated Restrictions</span><strong id="lhRestricted" style="color:#fca5a5">0</strong></button>
   </section>
   <div class="actions" style="margin:0 0 20px">
+    <button id="lhAnnouncementOpen" type="button">Host Announcements</button>
     <button id="lhCopyGuide" class="secondary" type="button">Copy Host Guide Link</button>
     <button id="lhOldHistory" class="secondary" type="button">Legacy Application History</button>
   </div>
@@ -626,6 +664,89 @@ video {
   </section>
 
 </main>
+
+
+<!-- HOST ANNOUNCEMENT GENERATOR (admin-only, local draft) -->
+<dialog id="lhAnnouncementDialog" class="lh-ann-dialog">
+  <div class="dialog-head lh-ann-head">
+    <div><h2>Host Announcement Generator</h2><p class="muted">Select saved hosts and prepare a WhatsApp-ready message.</p></div>
+    <button type="button" class="secondary" data-close="lhAnnouncementDialog">Close</button>
+  </div>
+  <div class="lh-ann-grid">
+    <div class="lh-ann-section">
+      <div class="field">
+        <label for="lhAnnSearch">Search Host / Poppo ID</label>
+        <input id="lhAnnSearch" placeholder="Search saved hosts">
+      </div>
+      <div class="field">
+        <label for="lhAnnFilter">Eligibility status</label>
+        <select id="lhAnnFilter">
+          <option value="all">All active hosts</option>
+          <option value="approved">Eligible (Approved)</option>
+          <option value="not_eligible">Not yet eligible (all non-approved)</option>
+          <option value="pending">Pending review</option>
+          <option value="not_applied">Not applied</option>
+          <option value="rejected">Rejected</option>
+          <option value="revoked">Revoked</option>
+          <option value="selected">Selected hosts only</option>
+          <option value="assigned">Hosts with assigned improvements</option>
+        </select>
+      </div>
+      <div class="actions lh-ann-actions">
+        <button type="button" class="secondary" id="lhAnnSelectAll">Select All Shown</button>
+        <button type="button" class="secondary" id="lhAnnDeselectShown">Deselect Shown</button>
+        <button type="button" class="secondary" id="lhAnnClear">Clear Selection</button>
+        <button type="button" class="secondary" id="lhAnnResetDraft">Reset Draft</button>
+      </div>
+      <p id="lhAnnCount" class="lh-ann-count" role="status" aria-live="polite"></p>
+      <div id="lhAnnHosts" class="lh-ann-list" aria-label="Saved active hosts"></div>
+    </div>
+    <div class="lh-ann-section">
+      <div class="field">
+        <label for="lhAnnMode">Announcement type</label>
+        <select id="lhAnnMode">
+          <option value="combined">Eligibility Update + Improvement</option>
+          <option value="status">Eligibility Update Only</option>
+          <option value="improvement">Improvement Notice Only</option>
+          <option value="custom">Custom Announcement</option>
+        </select>
+      </div>
+      <div id="lhAnnImprovementPanel">
+        <div class="lh-ann-subheading">Improvement requirements</div>
+        <p class="muted">Select hosts, tick requirements and apply. To assign different groups, clear the selection and choose the next group. Use the assigned-improvements filter to select all tagged hosts again.</p>
+        <div id="lhAnnReasons" class="lh-ann-checks"></div>
+        <div class="field">
+          <label for="lhAnnCustomReason">Other improvement (optional)</label>
+          <input id="lhAnnCustomReason" maxlength="120" placeholder="e.g. Active interaction with viewers">
+        </div>
+        <div class="actions lh-ann-actions">
+          <button type="button" id="lhAnnAddReasons">Apply to Selected</button>
+          <button type="button" class="secondary" id="lhAnnRemoveReasons">Clear Selected Improvements</button>
+        </div>
+        <p id="lhAnnAssignedCount" class="muted" role="status"></p>
+      </div>
+      <div class="field">
+        <label for="lhAnnExtra">Additional instructions (optional)</label>
+        <textarea id="lhAnnExtra" rows="3" maxlength="1500" placeholder="Roman Urdu mein apni extra instructions likhein..."></textarea>
+      </div>
+      <div class="lh-ann-checks">
+        <label class="lh-ann-check"><input id="lhAnnNames" type="checkbox" checked> Include host names</label>
+        <label class="lh-ann-check"><input id="lhAnnGuide" type="checkbox" checked> Include public guide link</label>
+      </div>
+      <div class="field">
+        <label for="lhAnnPreview">WhatsApp announcement preview</label>
+        <textarea id="lhAnnPreview" class="lh-ann-preview" readonly placeholder="Select hosts to generate the announcement."></textarea>
+      </div>
+      <div class="actions lh-ann-actions">
+        <button type="button" id="lhAnnCopy">Copy Announcement</button>
+        <button type="button" class="secondary" id="lhAnnCopyIds">Copy IDs Only</button>
+        <button type="button" class="secondary" id="lhAnnShare">Share Announcement</button>
+      </div>
+      <p id="lhAnnStatus" class="muted" role="status" aria-live="polite"></p>
+      <p class="muted">Review before sharing in your internal hosts group. Reasons are temporary draft selections; they do not change eligibility or save to the database.</p>
+    </div>
+  </div>
+</dialog>
 
 
 <!-- APPLICATION GENERATOR -->
@@ -1070,7 +1191,7 @@ video {
 <script src="sending-supabase.js?v=20261214075724"></script>
 <script src="live-house-video-editor.js?v=20261216-whatsapp"></script>
 <script src="poppo-profile.js?v=20261218-1"></script>
-<script src="live-house-management.js?v=20261231-eligibility-v1"></script>
+<script src="live-house-management.js?v=20261231-announcements-v2"></script>
 
 </body>
 </html>
