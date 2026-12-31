@@ -5,7 +5,9 @@
 
   const BUCKET = "fh-live-house-videos";
   const HOSTS = "fh_live_house_hosts";
-  const APPS = "fh_live_house_applications";
+  const ELIGIBILITY = "fh_live_house_eligibility";
+  const SCHEDULES = "fh_live_house_schedules";
+  const PROGRAMS = ["Normal", "Talent", "Esports", "Influencer", "Event"];
 
   const PROFILE_API =
     "https://vmllowldjzwmzsvxccui.supabase.co/functions/v1/poppo-profile";
@@ -14,7 +16,9 @@
 
   const state = {
     hosts: [],
-    applications: [],
+    eligibility: [],
+    schedules: [],
+    selectedSchedule: null,
     selectedHost: null,
     selectedApplication: null,
     profile: null,
@@ -81,7 +85,7 @@
 
     while (true) {
       const result = await request(
-        `${table}?select=*&order=created_at.desc&limit=500&offset=${offset}`
+        `${table}?select=*&order=created_at.desc,${table === HOSTS ? "poppo_id" : "id"}.desc&limit=500&offset=${offset}`
       );
 
       if (!Array.isArray(result)) {
@@ -99,13 +103,17 @@
   }
 
   async function insertRow(table, data) {
-    return request(table, {
+    const result = await request(table, {
       method: "POST",
       headers: {
         Prefer: "return=representation"
       },
       body: JSON.stringify(data)
     });
+    if (!Array.isArray(result) || result.length !== 1) {
+      throw new Error("Record save could not be confirmed. Refresh before retrying.");
+    }
+    return result;
   }
 
   async function updateRow(table, filter, data) {
@@ -312,11 +320,11 @@
     $(prefix + "TimePreference").addEventListener("change", () => {
       updateTimeFields(prefix);
     });
-    updateTimeFields(prefix);
+    setTimePreference(prefix, {time_preference: "any_time"});
   });
 
   $("lhRegisterForm").addEventListener("reset", () => {
-    setTimeout(() => updateTimeFields("lhRegister"), 0);
+    setTimeout(() => setTimePreference("lhRegister", {time_preference: "any_time"}), 0);
   });
 
   function displaySchedule(value) {
@@ -349,24 +357,6 @@
     date.setUTCDate(date.getUTCDate() + days);
 
     return date.toISOString().slice(0, 10);
-  }
-
-  function currentWeekCount(id, week = poppoWeek(), exclude = null) {
-    return state.applications.filter(app =>
-      app.poppo_id === id &&
-      app.id !== exclude &&
-      ["arranged", "completed"].includes(app.status) &&
-      app.confirmed_start &&
-      poppoWeek(app.confirmed_start) === week
-    ).length;
-  }
-
-  function isToday(app) {
-    return (
-      app.status === "arranged" &&
-      app.confirmed_start &&
-      pakistanDate(app.confirmed_start) === pakistanDate()
-    );
   }
 
   function scheduleISO(date, time) {
@@ -719,7 +709,7 @@
         throw new Error("Host already registered. Use Edit Host.");
       }
 
-      const preferences = readTimePreference("lhRegister");
+      const preferences = {};
       validateVideo(file);
 
       message("lhRegisterStatus", "Uploading private video...");
@@ -896,6 +886,7 @@
 
       renderHosts();
       renderApplications();
+      renderEligibility();
 
       message("lhStatus", "Profile refreshed successfully: " + name);
 
@@ -910,236 +901,126 @@
     }
   }
 
+  // Eligibility and schedule records: local monitoring, not Poppo API actions.
+  const HOUR = 3600000;
+  const DAY = 24 * HOUR;
+  const normalizeProgram = p => PROGRAMS.find(x => x.toLowerCase() === String(p || "").toLowerCase()) || "Normal";
+  const prettyStatus = status => String(status || "").replaceAll("_", " ").toUpperCase();
+  const recordsFor = (rows, id) => rows.filter(row => row.poppo_id === id);
+  const approvedEligibility = id => state.eligibility.find(e => e.poppo_id === id && e.status === "approved");
+  const pendingEligibility = id => state.eligibility.find(e => e.poppo_id === id && e.status === "pending");
+  const latestEligibility = id => approvedEligibility(id) || pendingEligibility(id) || state.eligibility.find(e => e.poppo_id === id);
+  const eligibilityStatus = id => latestEligibility(id)?.status || "not_applied";
+  const canApply = host => host.is_active && host.video_path && !approvedEligibility(host.poppo_id) && !pendingEligibility(host.poppo_id);
+  function matchesHost(id, search) {
+    return String(id).includes(search) || (findHost(id)?.host_name || "").toLowerCase().includes(search);
+  }
+  function currentWeekCount(id, week = poppoWeek()) {
+    return recordsFor(state.schedules, id).filter(s => s.quota_used && poppoWeek(s.scheduled_start) === week).length;
+  }
+  function noShowEvents(id, exclude = null) {
+    return recordsFor(state.schedules, id).filter(s => s.no_show && s.no_show_at && s.id !== exclude)
+      .map(s => Date.parse(s.no_show_at)).filter(Number.isFinite).sort((a,b) => a-b);
+  }
+  function restrictionInfo(id, now = Date.now()) {
+    const events = noShowEvents(id).filter(t => t <= now);
+    let until = 0;
+    for (const event of events) {
+      const count = events.filter(t => t <= event && t >= event - 30*DAY).length;
+      until = Math.max(until, event + (count >= 2 ? 30 : 7)*DAY);
+    }
+    return {until, restricted: until > now, count: events.filter(t => t >= now - 30*DAY).length};
+  }
+  function statusBadge(status) {
+    return element("span", prettyStatus(status), "badge " + status);
+  }
+
   function renderHosts() {
     const container = $("lhHostList");
-
     container.replaceChildren();
-
-    const search = $("lhHostSearch").value
-      .trim()
-      .toLowerCase();
-
-    const hosts = state.hosts.filter(host =>
-      host.host_name.toLowerCase().includes(search) ||
-      host.poppo_id.includes(search)
-    );
-
+    const search = $("lhHostSearch").value.trim().toLowerCase();
+    const filter = $("lhHostFilter").value;
+    const hosts = state.hosts.filter(host => matchesHost(host.poppo_id, search) &&
+      (filter === "all" || (filter === "restricted" ? restrictionInfo(host.poppo_id).restricted : eligibilityStatus(host.poppo_id) === filter)));
     if (!hosts.length) {
-      container.append(
-        element("p", "No registered hosts found.", "muted")
-      );
+      container.append(element("p", "No registered hosts match these filters.", "muted"));
       return;
     }
-
     for (const host of hosts) {
+      const id = host.poppo_id;
       const card = element("article", undefined, "host-card");
-
       card.append(hostIdentity(host));
-
-      const count = currentWeekCount(host.poppo_id);
-
-      const pending = state.applications.filter(app =>
-        app.poppo_id === host.poppo_id &&
-        app.status === "applied"
-      ).length;
-
-      const quota = element(
-        "strong",
-        `Weekly Live House: ${count} / 2`
-      );
-
-      quota.style.color =
-        count >= 2 ? "#4ade80" : "#d4af37";
-
+      const e = latestEligibility(id);
+      card.append(statusBadge(eligibilityStatus(id)));
+      if (!host.is_active) card.append(element("p", "Inactive host", "muted"));
+      card.append(element("p", "Program: " + (e?.program || normalizeProgram(host.application_type)) + (e ? " · " + e.livehouse_type : "")));
+      const count = currentWeekCount(id);
+      const restriction = restrictionInfo(id);
+      card.append(element("strong", "Estimated weekly quota: " + count + "/1"));
       const progress = element("div", undefined, "progress");
       const fill = element("div");
-
-      fill.style.width = `${Math.min(count / 2, 1) * 100}%`;
-
+      fill.style.width = count ? "100%" : "0%";
       progress.append(fill);
-
-      card.append(
-        quota,
-        progress,
-        element("div", `Pending Applications: ${pending}`, "muted"),
-        element(
-          "div",
-          "Time: " + formatTimePreference(host.preferences || {}) + " (PKT)",
-          "muted"
-        )
-      );
-
-      if (count >= 2) {
-        card.append(
-          element(
-            "p",
-            "Current week full. Advance application allowed.",
-            "muted"
-          )
-        );
-      }
-
-      const schedules = state.applications
-        .filter(app =>
-          app.poppo_id === host.poppo_id &&
-          ["arranged", "completed"].includes(app.status) &&
-          app.confirmed_start &&
-          poppoWeek(app.confirmed_start) === poppoWeek()
-        )
-        .sort((a, b) =>
-          new Date(a.confirmed_start) -
-          new Date(b.confirmed_start)
-        );
-
-      schedules.forEach((app, index) => {
-        const item = element("div", undefined, "application");
-
-        item.append(
-          element("strong", `Live House #${index + 1}`),
-          element("p", displaySchedule(app.confirmed_start)),
-          element(
-            "span",
-            app.status.toUpperCase(),
-            "badge " + app.status
-          )
-        );
-
-        card.append(item);
-      });
-
+      card.append(progress, element("div", "No-shows in last 30 days: " + restriction.count, "muted"));
+      if (restriction.restricted) card.append(element("p", "Estimated restriction until " + displaySchedule(new Date(restriction.until).toISOString()), "notice"));
+      const upcoming = recordsFor(state.schedules, id).filter(s => s.status === "scheduled").sort((a,b) => Date.parse(a.scheduled_start)-Date.parse(b.scheduled_start));
+      if (upcoming.length) card.append(element("p", "Next recorded session: " + displaySchedule(upcoming[0].scheduled_start), "muted"));
       const actions = element("div", undefined, "actions");
-
-      if (host.is_active && host.video_path) {
-        actions.append(
-          button(
-            "Apply Live House",
-            () => openApply(host),
-            ""
-          )
-        );
+      if (canApply(host)) actions.append(button("Eligibility Application", () => openApply(host), ""));
+      if (e?.status === "pending") {
+        actions.append(button("Approve", () => changeEligibility(e,"approved"), ""),button("Reject", () => changeEligibility(e,"rejected"),"danger"));
       }
-
+      if (e?.status === "approved") {
+        if (host.is_active) actions.append(button("Record Booking", () => openArrange(host), ""));
+        actions.append(button("Copy Booking Guide", () => copyBookingGuide(host)),button("Revoke Eligibility", () => changeEligibility(e,"revoked"),"danger"));
+      }
       actions.append(
         button("Refresh Profile", () => refreshLiveHouseProfile(host)),
         button("Edit Host", () => openEdit(host)),
-        button("History", () => openHistory("all", host.poppo_id)));
-
+        button("Records", () => {
+          $("lhEligibilitySearch").value = id; $("lhEligibilityFilter").value = "all";
+          $("lhApplicationSearch").value = id; $("lhApplicationFilter").value = "all"; $("lhPeriodFilter").value = "all";
+          renderEligibility(); renderApplications();
+          $("lhEligibilityPanel").scrollIntoView({behavior:"smooth"});
+        }),
+        button("Legacy History", () => openHistory("all", id))
+      );
       card.append(actions);
       container.append(card);
     }
   }
 
-  // ==========================================
-  // APPLICATION GENERATOR
-  // ==========================================
-
   function applicationDetails() {
     const host = state.selectedHost;
-
-    if (!host) {
-      throw new Error("Select a host.");
-    }
-
-    const dateMode = $("lhDatePreference").value;
-    const timePreference = readTimePreference("lh");
-
-    const needsDate = [
-      "preferred_date",
-      "preferred_or_any"
-    ].includes(dateMode);
-
-    const date = needsDate
-      ? $("lhPreferredDate").value
-      : null;
-
-    const type = $("lhApplyType").value.trim();
-
-    if (!type) {
-      throw new Error("Enter application type.");
-    }
-
-    if (needsDate && !date) {
-      throw new Error("Select preferred date.");
-    }
-
-    if (date && date < pakistanDate()) {
-      throw new Error("Preferred date cannot be in the past.");
-    }
-
-    let dateText;
-
-    switch (dateMode) {
-      case "this_week":
-        dateText = "Any available date this week";
-        break;
-
-      case "any_date":
-        dateText = "Any available date";
-        break;
-
-      case "preferred_date":
-        dateText = displayDate(date);
-        break;
-
-      default:
-        dateText =
-          displayDate(date) +
-          " or any available date";
-    }
-
-    const timeText = formatTimePreference(timePreference);
-
+    if (!host || !canApply(host)) throw new Error("Host cannot submit another eligibility application.");
+    const program = $("lhApplyType").value;
+    const livehouse_type = $("lhApplyKind").value;
+    if (!PROGRAMS.includes(program) || !["Live","Party"].includes(livehouse_type)) throw new Error("Select a valid program and Livehouse type.");
     const caption = [
-      "🎬 *APPLICATION FOR LIVE HOUSE* 🎬",
+      "📢 *Livehouse Eligibility Application*",
       "",
-      "🆔 ID: " + host.poppo_id,
-      "👤 Name: " + host.host_name,
-      "📌 Type: " + type,
-      "📅 Date: " + dateText,
-      "⏰ Time: " + timeText + " (PKT)",
-      "",
-      "✨ Regards,",
-      "*FH EMPIRE AGENCY* ✨"
+      "Host Name: " + host.host_name,
+      "Host ID: " + host.poppo_id,
+      "Program: " + program,
+      "Livehouse Type: " + livehouse_type,
+      "Poppo Live Streaming Video: Attached"
     ].join("\n");
-
-    return {
-      poppo_id: host.poppo_id,
-      application_type: type,
-      date_preference: dateMode,
-      preferred_date: date,
-      ...timePreference,
-      application_message: caption
-    };
+    return {poppo_id:host.poppo_id,program,livehouse_type,video_path:host.video_path,video_name:host.video_name,application_message:caption};
   }
 
   function updatePreview() {
-    const dateMode = $("lhDatePreference").value;
-
-    $("lhPreferredDateField").hidden =
-      !["preferred_date", "preferred_or_any"].includes(dateMode);
-
-    updateTimeFields("lh");
-
     try {
-      const details = applicationDetails();
-
-      $("lhMessagePreview").value =
-        details.application_message;
-
-      $("lhConfirmApplied").disabled = false;
+      $("lhMessagePreview").value = applicationDetails().application_message;
+      $("lhConfirmApplied").disabled = !state.videoBlob && !state.videoSignedUrl;
+      $("lhRecordApproved").disabled = false;
       $("lhCopyApplication").disabled = false;
-
-      $("lhShareApplication").disabled =
-        !state.videoBlob;
-
+      $("lhShareApplication").disabled = !state.videoBlob;
     } catch (error) {
       $("lhMessagePreview").value = error.message;
-
-      $("lhConfirmApplied").disabled = true;
-      $("lhCopyApplication").disabled = true;
-      $("lhShareApplication").disabled = true;
+      for (const id of ["lhConfirmApplied","lhRecordApproved","lhCopyApplication","lhShareApplication"]) $(id).disabled = true;
     }
   }
+
 
   async function openApply(host) {
     if (state.busy) return;
@@ -1148,27 +1029,10 @@
 
     releaseVideo();
 
-    const prefs = host.preferences || {};
-
-    $("lhApplyHost").replaceChildren(
-      hostIdentity(host)
-    );
-
-    $("lhApplyType").value =
-      host.application_type || "Normal";
-
-    $("lhDatePreference").value =
-      prefs.date_preference || "this_week";
-
-    $("lhPreferredDate").min = pakistanDate();
-
-    $("lhPreferredDate").value =
-      prefs.preferred_date &&
-      prefs.preferred_date >= pakistanDate()
-        ? prefs.preferred_date
-        : pakistanDate();
-
-    setTimePreference("lh", prefs);
+    if (!canApply(host)) throw new Error("Eligibility already pending/approved, or no video.");
+    $("lhApplyHost").replaceChildren(hostIdentity(host));
+    $("lhApplyType").value = normalizeProgram(host.application_type);
+    $("lhApplyKind").value = latestEligibility(host.poppo_id)?.livehouse_type || "Live";
 
     $("lhDownloadVideo").disabled = true;
 
@@ -1247,6 +1111,7 @@
         $("lhApplyVideo").src = state.videoSignedUrl;
 
         $("lhDownloadVideo").disabled = false;
+        updatePreview();
 
         message(
           "lhApplyStatus",
@@ -1357,15 +1222,7 @@
     }
   }
 
-  [
-    "lhApplyType",
-    "lhDatePreference",
-    "lhPreferredDate",
-    "lhTimePreference",
-    "lhPreferredTime",
-    "lhPreferredTimeEnd"
-  ].forEach(id => {
-    $(id).addEventListener("input", updatePreview);
+  ["lhApplyType", "lhApplyKind"].forEach(id => {
     $(id).addEventListener("change", updatePreview);
   });
 
@@ -1479,507 +1336,248 @@
   // SAVE APPLIED STATUS
   // ==========================================
 
-  $("lhConfirmApplied").addEventListener("click", () => {
-    runBusy(
-      "lhConfirmApplied",
-      "lhApplyStatus",
-      async () => {
-        const details = applicationDetails();
-
-        const pending = state.applications.filter(app =>
-          app.poppo_id === details.poppo_id &&
-          app.status === "applied"
-        ).length;
-
-        if (pending > 0) {
-          if (!confirm(
-            `This host already has ${pending} pending application(s). ` +
-            "Save another application?"
-          )) return;
-        }
-
-        if (!confirm(
-          "Have you submitted this application to the official Live House group?"
-        )) return;
-
-        await insertRow(APPS, {
-          ...details,
-          status: "applied"
-        });
-
-        try {
-          await updateRow(
-            HOSTS,
-            "poppo_id=eq." +
-              encodeURIComponent(details.poppo_id),
-            {
-              preferences: {
-                ...(state.selectedHost?.preferences || {}),
-                date_preference: details.date_preference,
-                preferred_date: details.preferred_date,
-                time_preference: details.time_preference,
-                preferred_time: details.preferred_time,
-                preferred_time_end: details.preferred_time_end
-              },
-              updated_at: new Date().toISOString()
-            }
-          );
-        } catch (error) {
-          console.warn("Preference save failed:", error);
-        }
-
-        $("lhApplyDialog").close();
-
-        await loadData();
-
-        $("lhApplicationFilter").value = "applied";
-        $("lhApplicationSearch").value = details.poppo_id;
-        $("lhPeriodFilter").value = "all";
-
-        renderApplications();
-
-        $("lhApplicationsPanel").scrollIntoView({
-          behavior: "smooth"
-        });
-
-        message("lhStatus", "Application saved as Applied.");
-      }
-    );
-  });
-
-  // ==========================================
-  // ARRANGE / RESCHEDULE
-  // ==========================================
-
-  function openArrange(app) {
-    state.selectedApplication = app;
-
-    const host = findHost(app.poppo_id);
-
-    $("lhArrangeHost").replaceChildren(
-      hostIdentity(host)
-    );
-
-    $("lhArrangeHost").append(
-      element(
-        "p",
-        app.application_message,
-        "muted"
-      )
-    );
-
-    $("lhConfirmedDate").value =
-      app.confirmed_start
-        ? pakistanDate(app.confirmed_start)
-        : app.preferred_date || pakistanDate();
-
-    $("lhConfirmedTime").value =
-      app.confirmed_start
-        ? pakistanTime(app.confirmed_start)
-        : app.time_preference === "time_range"
-          ? ""
-          : (app.preferred_time || "21:00").slice(0, 5);
-
-    $("lhConfirmedEnd").value =
-      app.confirmed_end
-        ? pakistanTime(app.confirmed_end)
-        : "";
-
-    $("lhArrangeRemarks").value =
-      app.admin_remarks || "";
-
-    message("lhArrangeStatus", "");
-
-    updateQuotaNotice();
-
-    $("lhArrangeDialog").showModal();
+  async function saveEligibility(status) {
+    const details = applicationDetails();
+    if (status === "pending" && !state.videoBlob && !state.videoSignedUrl) throw new Error("Saved video must be available.");
+    const msg = status === "approved"
+      ? "Has Poppo already confirmed this host's eligibility? This records existing approval only."
+      : "Have you actually submitted this caption and video to the official group with the host's consent?";
+    if (!confirm(msg)) return;
+    // Recheck live rows; DB partial indexes also protect duplicate pending/approved records.
+    const rows = await request(ELIGIBILITY + "?select=id,status&poppo_id=eq." + encodeURIComponent(details.poppo_id) + "&status=in.(pending,approved)");
+    if (!Array.isArray(rows) || rows.length) throw new Error("Host already has a pending or approved record. Refresh first.");
+    const now = new Date().toISOString();
+    await insertRow(ELIGIBILITY, {...details,status,applied_at:status==="pending"?now:null,approved_at:status==="approved"?now:null,
+      admin_remarks:status==="approved"?"Existing Poppo approval confirmed by administrator.":null});
+    $("lhApplyDialog").close();
+    await loadData();
+    message("lhStatus", status==="pending"?"Eligibility saved as Pending.":"Existing eligibility approval recorded.");
   }
+  $("lhConfirmApplied").addEventListener("click", () => runBusy("lhConfirmApplied","lhApplyStatus",() => saveEligibility("pending")));
+  $("lhRecordApproved").addEventListener("click", () => runBusy("lhRecordApproved","lhApplyStatus",() => saveEligibility("approved")));
 
-  async function fetchWeeklyQuota(app, start) {
-
-    const count = await request(
-      "rpc/fh_live_house_weekly_quota",
-      {
-        method: "POST",
-        body: JSON.stringify({
-          p_poppo_id: String(app.poppo_id),
-          p_start: start,
-          p_exclude_id: String(app.id)
-        })
-      }
-    );
-
-    if (!Number.isInteger(count) || count < 0) {
-      throw new Error("Invalid weekly quota response.");
-    }
-
-    return count;
-  }
-
-  let quotaVersion = 0;
-
-  async function updateQuotaNotice() {
-
-    const version = ++quotaVersion;
-    const app = state.selectedApplication;
-
-    if (!app) return;
-
-    $("lhConfirmArranged").disabled = true;
-
-    $("lhQuotaNotice").textContent =
-      "Checking weekly quota...";
-
-    try {
-
-      const start = scheduleISO(
-        $("lhConfirmedDate").value,
-        $("lhConfirmedTime").value
-      );
-
-      const week = poppoWeek(start);
-
-      const count = await fetchWeeklyQuota(app, start);
-
-      if (version !== quotaVersion) return;
-
-      if (!$("lhArrangeDialog").open) return;
-
-      $("lhQuotaNotice").textContent =
-        `Poppo Week: ${displayDate(week)} - ` +
-        `${displayDate(addDays(week, 6))} | ` +
-        `Other booked slots: ${count}/2`;
-
-      if (count >= 2) {
-
-        $("lhQuotaNotice").textContent +=
-          " - Weekly quota full.";
-
-      } else {
-
-        $("lhQuotaNotice").textContent +=
-          ` - ${2 - count} slot(s) available.`;
-      }
-
-      $("lhConfirmArranged").disabled =
-        count >= 2 || state.busy;
-
-    } catch (error) {
-
-      if (version !== quotaVersion) return;
-
-      $("lhQuotaNotice").textContent =
-        error.message || "Quota checking failed.";
-
-      $("lhConfirmArranged").disabled = true;
-    }
-  }
-  ["lhConfirmedDate", "lhConfirmedTime"].forEach(id => {
-    $(id).addEventListener("input", updateQuotaNotice);
-  });
-
-  $("lhArrangeForm").addEventListener("submit", event => {
-    event.preventDefault();
-
-    runBusy(
-      "lhConfirmArranged",
-      "lhArrangeStatus",
-      async () => {
-        const app = state.selectedApplication;
-
-        if (!app) {
-          throw new Error("Application not selected.");
-        }
-
-        const date = $("lhConfirmedDate").value;
-        const time = $("lhConfirmedTime").value;
-        const endTime = $("lhConfirmedEnd").value;
-
-        const start = scheduleISO(date, time);
-
-        let end = null;
-
-        if (endTime) {
-          if (endTime === time) {
-            throw new Error("End time cannot equal start time.");
-          }
-
-          const endDate =
-            endTime < time
-              ? addDays(date, 1)
-              : date;
-
-          end = scheduleISO(endDate, endTime);
-        }
-
-        const count = await fetchWeeklyQuota(app, start);
-
-        if (count >= 2) {
-          throw new Error("Weekly quota full.");
-        }
-
-        await updateRow(
-          APPS,
-          "id=eq." + app.id +
-          "&status=eq." + app.status,
-          {
-            status: "arranged",
-            confirmed_start: start,
-            confirmed_end: end,
-            admin_remarks:
-              $("lhArrangeRemarks").value.trim() || null
-          }
-        );
-
-        $("lhArrangeDialog").close();
-
-        await loadData();
-
-        $("lhApplicationFilter").value = "arranged";
-        $("lhPeriodFilter").value = "all";
-
-        renderApplications();
-
-        message("lhStatus", "Live House arranged successfully.");
-      }
-    );
-  });
-
-  // ==========================================
-  // APPLICATION STATUS ACTIONS
-  // ==========================================
-
-  async function changeStatus(app, status) {
+  async function changeEligibility(e,status) {
     if (state.busy) return;
-
-    if (!confirm(
-      `Mark this application as ${status.toUpperCase()}?`
-    )) return;
-
+    if ((e.status !== "pending" || !["approved","rejected"].includes(status)) && !(e.status==="approved" && status==="revoked")) return;
+    const answer = prompt("Confirm Poppo's actual " + status + " decision. Add remarks (optional), or Cancel to stop.", "");
+    if (answer === null) return;
     state.busy = true;
-
     try {
-      await updateRow(
-        APPS,
-        "id=eq." + app.id +
-        "&status=eq." + app.status,
-        {
-          status
-        }
-      );
-
+      const now = new Date().toISOString();
+      const payload = {status,admin_remarks:answer.trim() || null};
+      if (status === "approved") payload.approved_at = now;
+      if (status === "rejected") payload.rejected_at = now;
+      await updateRow(ELIGIBILITY,"id=eq."+e.id+"&status=eq."+e.status,payload);
       await loadData();
-
-      message(
-        "lhStatus",
-        "Application marked as " + status + "."
-      );
-
-    } finally {
-      state.busy = false;
-    }
+      message("lhStatus","Eligibility marked "+status+".");
+    } finally { state.busy=false; }
   }
 
-  async function copyConfirmation(app) {
-    const host = findHost(app.poppo_id);
-
-    const text = [
-      "🎬 *LIVE HOUSE CONFIRMED* 🎬",
-      "",
-      "👤 Host: " + host.host_name,
-      "🆔 Poppo ID: " + app.poppo_id,
-      "📌 Type: " + app.application_type,
-      "📅 Date: " +
-        displayDate(pakistanDate(app.confirmed_start)),
-      "⏰ Start: " +
-        displayTime(pakistanTime(app.confirmed_start)) +
-        " PKT",
-      app.confirmed_end
-        ? "⏰ End: " + displaySchedule(app.confirmed_end)
-        : "",
-      "",
-      "Please be ready before your scheduled time.",
-      "",
-      "*FH EMPIRE AGENCY*"
-    ].filter(line => line !== null).join("\n");
-
-    await copyText(text);
-
-    message("lhStatus", "Confirmation message copied.");
-  }
-
-  // ==========================================
-  // APPLICATION HISTORY
-  // ==========================================
-
-  function renderApplications() {
-    const container = $("lhApplicationList");
-
+  function renderEligibility() {
+    const container = $("lhEligibilityList");
     container.replaceChildren();
-
-    const filter = $("lhApplicationFilter").value;
-    const period = $("lhPeriodFilter").value;
-
-    const search = $("lhApplicationSearch").value
-      .trim()
-      .toLowerCase();
-
-    let rows = state.applications.filter(app => {
-      if (!["applied", "arranged"].includes(app.status)) return false;
-      const host = findHost(app.poppo_id);
-
-      const matchesSearch =
-        app.poppo_id.includes(search) ||
-        (host?.host_name || "").toLowerCase().includes(search);
-
-      if (!matchesSearch) return false;
-
-      if (filter === "today" && !isToday(app)) {
-        return false;
-      }
-
-      if (
-        filter !== "all" &&
-        filter !== "today" &&
-        app.status !== filter
-      ) return false;
-
-      if (period === "week") {
-        const date =
-          app.confirmed_start || app.applied_at;
-
-        if (poppoWeek(date) !== poppoWeek()) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-
-    if (["arranged", "today"].includes(filter)) {
-      rows.sort((a, b) =>
-        new Date(a.confirmed_start) -
-        new Date(b.confirmed_start)
-      );
-    }
-
-    if (!rows.length) {
-      container.append(
-        element("p", "No applications found.", "muted")
-      );
-
-      return;
-    }
-
-    for (const app of rows) {
-      const host = findHost(app.poppo_id);
-
+    const search=$("lhEligibilitySearch").value.trim().toLowerCase(), filter=$("lhEligibilityFilter").value;
+    const rows = state.eligibility.filter(e => matchesHost(e.poppo_id,search) && (filter==="all" || e.status===filter));
+    if (!rows.length) container.append(element("p","No matching eligibility records.","muted"));
+    for (const e of rows) {
+      const host=findHost(e.poppo_id);
       if (!host) continue;
-
-      const card = element(
-        "article",
-        undefined,
-        "application"
-      );
-
-      card.append(
-        hostIdentity(host),
-        element(
-          "span",
-          app.status.toUpperCase(),
-          "badge " + app.status
-        ),
-        element(
-          "p",
-          "Applied: " + displaySchedule(app.applied_at)
-        )
-      );
-
-      const original = element("details");
-      const summary = element("summary", "Original Application");
-      const caption = element("p", app.application_message);
-
-      caption.style.whiteSpace = "pre-wrap";
-
-      original.append(summary, caption);
-      card.append(original);
-
-      if (app.confirmed_start) {
-        const schedule = element(
-          "p",
-          "Confirmed: " +
-          displaySchedule(app.confirmed_start)
-        );
-
-        schedule.style.color = "#60a5fa";
-        schedule.style.fontWeight = "bold";
-
-        card.append(schedule);
+      const card=element("article",undefined,"application");
+      card.append(element("strong",host.host_name,"host-name"),element("p","Poppo ID: "+e.poppo_id),statusBadge(e.status),
+        element("p",e.program+" · "+e.livehouse_type),element("p","Submitted: "+displaySchedule(e.applied_at)),
+        element("p","Approved: "+displaySchedule(e.approved_at)));
+      if (e.rejected_at) card.append(element("p","Rejected: "+displaySchedule(e.rejected_at)));
+      if (e.admin_remarks) card.append(element("p","Remarks: "+e.admin_remarks));
+      if (e.application_message) {
+        const detail=element("details"); const caption=element("p",e.application_message);caption.style.whiteSpace="pre-wrap";
+        detail.append(element("summary","Eligibility caption"),caption);card.append(detail);
       }
-
-      if (app.confirmed_end) {
-        card.append(
-          element(
-            "p",
-            "Ends: " + displaySchedule(app.confirmed_end)
-          )
-        );
-      }
-
-      if (app.admin_remarks) {
-        card.append(
-          element("p", "Remarks: " + app.admin_remarks)
-        );
-      }
-
-      const actions = element("div", undefined, "actions");
-
-      if (app.status === "applied") {
-        actions.append(
-          button("Arrange", () => openArrange(app), ""),
-          button(
-            "Rejected",
-            () => changeStatus(app, "rejected"),
-            "danger"
-          ),
-          button(
-            "Cancel",
-            () => changeStatus(app, "cancelled"),
-            "danger"
-          )
-        );
-      }
-
-      if (app.status === "arranged") {
-        actions.append(
-          button("Reschedule", () => openArrange(app)),
-          button(
-            "Copy Confirmation",
-            () => copyConfirmation(app)
-          ),
-          button(
-            "Mark Completed",
-            () => changeStatus(app, "completed"),
-            ""
-          ),
-          button(
-            "Cancel",
-            () => changeStatus(app, "cancelled"),
-            "danger"
-          )
-        );
-      }
-
-      if (host.is_active && host.video_path) {
-        actions.append(
-          button("Apply Again", () => openApply(host))
-        );
-      }
-
-      card.append(actions);
-      container.append(card);
+      const actions=element("div",undefined,"actions");
+      if (e.application_message) actions.append(button("Copy Caption",async()=>{await copyText(e.application_message);message("lhStatus","Eligibility caption copied.");}));
+      if (e.status==="pending") actions.append(button("Approve",()=>changeEligibility(e,"approved"),""),button("Reject",()=>changeEligibility(e,"rejected"),"danger"));
+      if (e.status==="approved") actions.append(button("Copy Booking Guide",()=>copyBookingGuide(host)));
+      card.append(actions);container.append(card);
     }
   }
+
+  async function copyBookingGuide(host) {
+    const text=[
+      "🎬 *FH EMPIRE | LIVEHOUSE ELIGIBILITY APPROVED*",
+      "Host: "+host.host_name, "Poppo ID: "+host.poppo_id, "",
+      "Aap Livehouse ke liye eligible hain. Ab group mein dobara apply karne ki zaroorat nahi.",
+      "Poppo App → Me → Streamer Center → Livehouse Schedule mein apna slot khud book karein.",
+      "Har week maximum 1 session; duration 60 ya 120 minutes. Booking 24–168 hours advance mein karein.",
+      "Confirmed booking ka screenshot FH EMPIRE ko bhej dein. Booked slot change nahi ho sakta.",
+      "Complete guide: "+new URL("live-house-guide.html",location.href).href, "",
+      "*FH EMPIRE AGENCY*"
+    ].join("\n");
+    await copyText(text);message("lhStatus","Host booking guide copied.");
+  }
+
+  function openArrange(host) {
+    const eligibility=approvedEligibility(host.poppo_id);
+    if (!eligibility || !host.is_active) throw new Error("Approved eligibility and active host required.");
+    state.selectedHost=host;
+    $("lhArrangeHost").replaceChildren(hostIdentity(host));
+    $("lhBookingType").value=eligibility.livehouse_type;
+    $("lhBookingDuration").value="60";
+    const candidate=new Date(Date.now()+25*HOUR);
+    $("lhConfirmedDate").value=pakistanDate(candidate);
+    $("lhConfirmedTime").value=pakistanTime(candidate);
+    $("lhBookedDate").value=pakistanDate();
+    $("lhBookedTime").value=pakistanTime(new Date());
+    $("lhArrangeRemarks").value="";
+    message("lhArrangeStatus","");
+    $("lhArrangeDialog").showModal();
+    updateQuotaNotice();
+  }
+  function readSchedule() {
+    const host=state.selectedHost, eligibility=host && approvedEligibility(host.poppo_id);
+    if (!host || !eligibility || !host.is_active) throw new Error("Active eligible host required.");
+    const start=scheduleISO($("lhConfirmedDate").value,$("lhConfirmedTime").value);
+    const booked=scheduleISO($("lhBookedDate").value,$("lhBookedTime").value);
+    const duration=Number($("lhBookingDuration").value), type=$("lhBookingType").value;
+    if (![60,120].includes(duration) || !["Live","Party"].includes(type)) throw new Error("Invalid booking details.");
+    if (Date.parse(booked)>Date.now()) throw new Error("Actual booking time cannot be in the future.");
+    if (Date.parse(start)<=Date.parse(booked)) throw new Error("Start must be after actual booking time.");
+    if (state.schedules.some(s=>s.poppo_id===host.poppo_id && Date.parse(s.scheduled_start)===Date.parse(start) && s.status!=="cancelled")) throw new Error("This session is already recorded.");
+    const advance=(Date.parse(start)-Date.parse(booked))/HOUR;
+    const count=currentWeekCount(host.poppo_id,poppoWeek(start)), warnings=[];
+    if (advance<24 || advance>168) warnings.push("booking is outside 24–168 hours");
+    if (count>=1) warnings.push("estimated weekly quota already used");
+    const restriction=restrictionInfo(host.poppo_id);
+    if (restriction.restricted && Date.parse(start)<restriction.until) warnings.push("session falls within estimated restriction");
+    if (type!==eligibility.livehouse_type) warnings.push("booking type differs from eligibility record");
+    return {warnings,advance,count,data:{poppo_id:host.poppo_id,eligibility_id:eligibility.id,livehouse_type:type,duration_minutes:duration,
+      scheduled_start:start,scheduled_end:new Date(Date.parse(start)+duration*60000).toISOString(),
+      booked_at:booked,status:"scheduled",quota_used:true,no_show:false,admin_remarks:$("lhArrangeRemarks").value.trim()||null}};
+  }
+  function updateQuotaNotice() {
+    try {
+      const {warnings,advance,count,data}=readSchedule();
+      $("lhQuotaNotice").textContent="End: "+displaySchedule(data.scheduled_end)+" | Advance: "+advance.toFixed(1)+" h | Estimated usage before this booking: "+count+"/1"+
+        (warnings.length ? " | Check Poppo: "+warnings.join("; ")+".":"");
+      $("lhConfirmArranged").disabled=false;
+    } catch(error) { $("lhQuotaNotice").textContent=error.message; $("lhConfirmArranged").disabled=true; }
+  }
+  ["lhConfirmedDate","lhConfirmedTime","lhBookedDate","lhBookedTime","lhBookingType","lhBookingDuration"].forEach(id=>$(id).addEventListener("input",updateQuotaNotice));
+  $("lhArrangeForm").addEventListener("submit",event=>{
+    event.preventDefault();
+    runBusy("lhConfirmArranged","lhArrangeStatus",async()=>{
+      const {data,warnings}=readSchedule();
+      const promptText=warnings.length
+        ? "Warning: "+warnings.join("; ")+". This website records actual Poppo bookings only. Save this exception only if Poppo has confirmed it?"
+        : "Has this host actually booked this slot in Poppo? Save the confirmed session?";
+      if (!confirm(promptText)) return;
+      const liveApproval = await request(ELIGIBILITY + "?select=id,status&poppo_id=eq." + encodeURIComponent(data.poppo_id) + "&id=eq." + data.eligibility_id + "&status=eq.approved");
+      if (!Array.isArray(liveApproval) || liveApproval.length !== 1) throw new Error("Approval changed. Refresh first.");
+      const duplicates = await request(SCHEDULES + "?select=id,status&poppo_id=eq." + encodeURIComponent(data.poppo_id) + "&scheduled_start=eq." + encodeURIComponent(data.scheduled_start) + "&status=neq.cancelled");
+      if (!Array.isArray(duplicates) || duplicates.length) throw new Error("Session already recorded or could not verify. Refresh first.");
+      await insertRow(SCHEDULES,data);
+      $("lhArrangeDialog").close();await loadData();message("lhStatus","Confirmed Poppo booking recorded.");
+    });
+  });
+
+  function isToday(s) { return s.status==="scheduled" && pakistanDate(s.scheduled_start)===pakistanDate(); }
+  function openOutcome(s) {
+    state.selectedSchedule=s;
+    $("lhOutcomeHost").replaceChildren(element("strong",findHost(s.poppo_id)?.host_name || s.poppo_id),element("p","Session: "+displaySchedule(s.scheduled_start)));
+    $("lhOutcome").value="completed";
+    $("lhCancelSource").value="host";
+    $("lhOutcomeDate").value=pakistanDate();
+    $("lhOutcomeTime").value=pakistanTime(new Date());
+    $("lhOutcomeReason").value="";
+    message("lhOutcomeStatus","");
+    $("lhOutcomeDialog").showModal();
+    previewOutcome();
+  }
+  function outcomeData() {
+    const s=state.selectedSchedule;
+    if (!s || s.status!=="scheduled") throw new Error("Select a scheduled session.");
+    const outcome=$("lhOutcome").value, actual=scheduleISO($("lhOutcomeDate").value,$("lhOutcomeTime").value);
+    const t=Date.parse(actual),start=Date.parse(s.scheduled_start);
+    if (t>Date.now() || t<Date.parse(s.booked_at)) throw new Error("Outcome time must be between booking time and now.");
+    const reason=$("lhOutcomeReason").value.trim()||null;
+    let quota_used=true,no_show=false,source=null;
+    if (outcome==="completed") {
+      if (t<Date.parse(s.scheduled_end)) throw new Error("Session has not ended at the selected time.");
+    } else if (outcome==="no_show") {
+      if (t<=start+15*60000) throw new Error("No-show can be recorded only after the 15-minute grace period.");
+      no_show=true;
+    } else if (outcome==="cancelled") {
+      source=$("lhCancelSource").value;
+      const early=start-t>24*HOUR;
+      if (source==="poppo") quota_used=false;
+      else {
+        quota_used=!early;
+        no_show=source==="host"&&!early;
+      }
+    } else throw new Error("Invalid outcome.");
+    const count=no_show ? noShowEvents(s.poppo_id,s.id).filter(x=>x<=t && x>=t-30*DAY).length+1 : 0;
+    const until=no_show ? new Date(t+(count>=2?30:7)*DAY).toISOString():null;
+    return {data:{status:outcome,quota_used,no_show,no_show_at:no_show?actual:null,restriction_until:until,
+      completed_at:outcome==="completed"?actual:null,cancelled_at:outcome==="cancelled"?actual:null,
+      cancellation_source:source,cancellation_reason:outcome==="cancelled"?reason:null,
+      admin_remarks:[s.admin_remarks,reason].filter(Boolean).join("\n")||null},count};
+  }
+  function previewOutcome() {
+    $("lhCancelSourceField").hidden=$("lhOutcome").value!=="cancelled";
+    try {
+      const {data,count}=outcomeData();
+      $("lhOutcomePreview").textContent="Estimated quota: "+(data.quota_used?"Used":"Restored")+" | No-show: "+(data.no_show?"Yes":"No")+
+        (data.restriction_until?" | Estimated "+(count>=2?"30":"7")+"-day restriction until "+displaySchedule(data.restriction_until):"")+
+        ". Verify exact status and restriction in Poppo.";
+      $("lhSaveOutcome").disabled=false;
+    } catch(error) { $("lhOutcomePreview").textContent=error.message;$("lhSaveOutcome").disabled=true; }
+  }
+  ["lhOutcome","lhOutcomeDate","lhOutcomeTime","lhCancelSource"].forEach(id=>$(id).addEventListener("input",previewOutcome));
+  $("lhOutcomeForm").addEventListener("submit",event=>{
+    event.preventDefault();
+    runBusy("lhSaveOutcome","lhOutcomeStatus",async()=>{
+      const record=state.selectedSchedule,{data}=outcomeData();
+      if (!confirm("Has this outcome been confirmed in Poppo? Save as "+prettyStatus(data.status)+"?")) return;
+      await updateRow(SCHEDULES,"id=eq."+record.id+"&status=eq.scheduled",data);
+      $("lhOutcomeDialog").close();await loadData();message("lhStatus","Session outcome recorded.");
+    });
+  });
+  async function copyConfirmation(s) {
+    const host=findHost(s.poppo_id);
+    const text=["🎬 *FH EMPIRE | LIVEHOUSE REMINDER*","","Host: "+(host?.host_name||s.poppo_id),"Poppo ID: "+s.poppo_id,
+      "Type: "+s.livehouse_type,"Start: "+displaySchedule(s.scheduled_start),"End: "+displaySchedule(s.scheduled_end),
+      "Duration: "+s.duration_minutes+" minutes","","Time se pehle ready rahain. 15 minutes se zyada late hone par No-show lag sakta hai.",
+      "Agar cancel karna ho to scheduled time se 24 hours se zyada pehle Poppo app mein cancel karein. Slot change nahi kiya ja sakta.",
+      "*FH EMPIRE AGENCY*"].join("\n");
+    await copyText(text);message("lhStatus","Session reminder copied.");
+  }
+  function renderApplications() {
+    const container=$("lhApplicationList");
+    container.replaceChildren();
+    const search=$("lhApplicationSearch").value.trim().toLowerCase(),filter=$("lhApplicationFilter").value,period=$("lhPeriodFilter").value;
+    const rows=state.schedules.filter(s=>matchesHost(s.poppo_id,search) && (period!=="week"||poppoWeek(s.scheduled_start)===poppoWeek()) &&
+      (filter==="all"||(filter==="today"?isToday(s):filter==="no_show"?s.no_show:s.status===filter)));
+    rows.sort((a,b)=> (a.status==="scheduled"?0:1)-(b.status==="scheduled"?0:1) ||
+      (a.status==="scheduled"?Date.parse(a.scheduled_start)-Date.parse(b.scheduled_start):Date.parse(b.scheduled_start)-Date.parse(a.scheduled_start)));
+    if (!rows.length) container.append(element("p","No matching session records.","muted"));
+    for (const s of rows) {
+      const host=findHost(s.poppo_id),card=element("article",undefined,"application");
+      card.append(element("strong",host?.host_name||s.poppo_id,"host-name"),element("p","Poppo ID: "+s.poppo_id),statusBadge(s.status),
+        element("p",s.livehouse_type+" · "+s.duration_minutes+" minutes"),element("p","Start: "+displaySchedule(s.scheduled_start)),element("p","End: "+displaySchedule(s.scheduled_end)),
+        element("p","Booked: "+displaySchedule(s.booked_at)),element("p","Estimated quota: "+(s.quota_used?"Used":"Restored")));
+      if(s.status==="scheduled") {
+        const left=Date.parse(s.scheduled_start)-24*HOUR-Date.now();
+        card.append(element("p",left>0?"Penalty-free cancellation remaining: "+Math.floor(left/HOUR)+"h "+Math.floor(left%HOUR/60000)+"m":"Penalty-free cancellation window closed.","muted"));
+      }
+      if(s.cancelled_at) card.append(element("p","Cancelled: "+displaySchedule(s.cancelled_at)+" · "+s.cancellation_source));
+      if(s.completed_at) card.append(element("p","Completed: "+displaySchedule(s.completed_at)));
+      if(s.no_show) card.append(element("p","No-show recorded: "+displaySchedule(s.no_show_at),"notice"));
+      if(s.restriction_until) card.append(element("p","Restriction estimate when recorded: "+displaySchedule(s.restriction_until)));
+      if(s.admin_remarks) card.append(element("p","Remarks: "+s.admin_remarks));
+      const actions=element("div",undefined,"actions");
+      if(s.status==="scheduled") actions.append(button("Copy Reminder",()=>copyConfirmation(s)),button("Record Outcome",()=>openOutcome(s),""));
+      card.append(actions);container.append(card);
+    }
+  }
+
 
   // ==========================================
   // EDIT HOST / REPLACE VIDEO
@@ -1988,9 +1586,9 @@
   function openEdit(host) {
     $("lhEditId").value = host.poppo_id;
     $("lhEditName").value = host.host_name;
-    $("lhEditType").value = host.application_type;
+    $("lhEditType").value = normalizeProgram(host.application_type);
     $("lhEditVideo").value = "";
-    setTimePreference("lhEdit", host.preferences || {});
+    setTimePreference("lhEdit", {time_preference: "any_time"});
 
     message("lhEditStatus", "");
 
@@ -2018,10 +1616,7 @@
       const data = {
         host_name: name,
         application_type: type,
-        preferences: {
-          ...(host.preferences || {}),
-          ...readTimePreference("lhEdit")
-        },
+        preferences: host.preferences || {},
         updated_at: new Date().toISOString()
       };
 
@@ -2053,160 +1648,48 @@
   // ==========================================
 
   function renderDashboard() {
-    const apps = state.applications;
-
-    $("lhTotalHosts").textContent = state.hosts.length;
-
-    $("lhApplied").textContent =
-      apps.filter(app => app.status === "applied").length;
-
-    $("lhArranged").textContent =
-      apps.filter(app => app.status === "arranged").length;
-
-    $("lhToday").textContent =
-      apps.filter(isToday).length;
-
-    $("lhCompleted").textContent =
-      apps.filter(app => app.status === "completed").length;
-
-    $("lhHistory").textContent = apps.length;
-
-    const week = poppoWeek();
-
-    $("lhWeek").textContent =
-      `Current Poppo Week: ${displayDate(week)} — ` +
-      `${displayDate(addDays(week, 6))} | ` +
-      "Weekly Reset: Sunday 09:00 PM PKT | " +
-      "Maximum 2 Live Houses per Host";
+    $("lhTotalHosts").textContent=state.hosts.length;
+    $("lhNotApplied").textContent=state.hosts.filter(h=>eligibilityStatus(h.poppo_id)==="not_applied").length;
+    $("lhApplied").textContent=state.hosts.filter(h=>eligibilityStatus(h.poppo_id)==="pending").length;
+    $("lhEligible").textContent=state.hosts.filter(h=>eligibilityStatus(h.poppo_id)==="approved").length;
+    $("lhArranged").textContent=state.schedules.filter(s=>s.status==="scheduled").length;
+    $("lhToday").textContent=state.schedules.filter(isToday).length;
+    $("lhCompleted").textContent=state.schedules.filter(s=>s.status==="completed").length;
+    $("lhRestricted").textContent=state.hosts.filter(h=>restrictionInfo(h.poppo_id).restricted).length;
+    const week=poppoWeek();
+    $("lhWeek").textContent="1 Livehouse per host/week | 24–168h advance | Current tracking week: "+
+      displayDate(week)+" – "+displayDate(addDays(week,6))+
+      " (agency's previous UTC+8 week assumption; verify the actual quota and restrictions in Poppo).";
   }
-
-  async function loadRequiredApplications() {
-
-    const week = poppoWeek();
-
-    const start = new Date(
-      week + "T00:00:00+08:00"
-    ).toISOString();
-
-    const end = new Date(
-      addDays(week, 7) + "T00:00:00+08:00"
-    ).toISOString();
-
-    const filter =
-      "or=(status.in.(applied,arranged)," +
-      "and(status.eq.completed," +
-      "confirmed_start.gte." + encodeURIComponent(start) +
-      ",confirmed_start.lt." + encodeURIComponent(end) +
-      "))";
-
-    const rows = [];
-    let offset = 0;
-
-    while (true) {
-
-      const result = await request(
-        APPS + "?select=*&" + filter +
-        "&order=created_at.desc,id.desc" +
-        "&limit=500&offset=" + offset
-      );
-
-      if (!Array.isArray(result)) {
-        throw new Error("Invalid application response.");
-      }
-
-      rows.push(...result);
-
-      if (result.length < 500) break;
-
-      offset += 500;
-    }
-
-    return rows;
-  }
-
   async function loadData() {
-
-    const [hosts, applications, summary] =
-      await Promise.all([
-
-        loadTable(HOSTS),
-
-        loadRequiredApplications(),
-
-        request("rpc/fh_live_house_summary", {
-          method: "POST",
-          body: JSON.stringify({})
-        })
-
-      ]);
-
-    state.hosts = hosts;
-    state.applications = applications;
-
-    renderDashboard();
-
-    $("lhTotalHosts").textContent = summary.total_hosts;
-    $("lhApplied").textContent = summary.applied;
-    $("lhArranged").textContent = summary.arranged;
-    $("lhToday").textContent = summary.today;
-    $("lhCompleted").textContent = summary.completed;
-    $("lhHistory").textContent = summary.total_history;
-
-    renderHosts();
-    renderApplications();
+    const [hosts,eligibility,schedules] = await Promise.all([loadTable(HOSTS),loadTable(ELIGIBILITY),loadTable(SCHEDULES)]);
+    state.hosts=hosts;state.eligibility=eligibility;state.schedules=schedules;
+    renderDashboard();renderHosts();renderEligibility();renderApplications();
   }
-  // ==========================================
-  // PAGE EVENTS
-  // ==========================================
-
-  $("lhHostSearch").addEventListener(
-    "input",
-    renderHosts
-  );
-
-  $("lhApplicationSearch").addEventListener(
-    "input",
-    renderApplications
-  );
-
-  $("lhApplicationFilter").addEventListener(
-    "change",
-    renderApplications
-  );
-
-  $("lhPeriodFilter").addEventListener(
-    "change",
-    renderApplications
-  );
-
-  document.querySelectorAll("[data-view]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const view = btn.dataset.view;
-
-      if (view === "all" || view === "completed") {
-        openHistory(view);
-        return;
-      }
-
-      if (view === "hosts") {
-        $("lhHostsPanel").scrollIntoView({
-          behavior: "smooth"
-        });
-
-        return;
-      }
-
-      $("lhApplicationFilter").value = view;
-      $("lhApplicationSearch").value = "";
-      $("lhPeriodFilter").value = "all";
-
-      renderApplications();
-
-      $("lhApplicationsPanel").scrollIntoView({
-        behavior: "smooth"
-      });
-    });
+  $("lhHostSearch").addEventListener("input",renderHosts);
+  $("lhHostFilter").addEventListener("change",renderHosts);
+  $("lhEligibilitySearch").addEventListener("input",renderEligibility);
+  $("lhEligibilityFilter").addEventListener("change",renderEligibility);
+  $("lhApplicationSearch").addEventListener("input",renderApplications);
+  $("lhApplicationFilter").addEventListener("change",renderApplications);
+  $("lhPeriodFilter").addEventListener("change",renderApplications);
+  $("lhEligibilityReset").addEventListener("click",()=>{$("lhEligibilitySearch").value="";$("lhEligibilityFilter").value="all";renderEligibility();});
+  $("lhScheduleReset").addEventListener("click",()=>{$("lhApplicationSearch").value="";$("lhApplicationFilter").value="all";$("lhPeriodFilter").value="all";renderApplications();});
+  $("lhOldHistory").addEventListener("click",()=>openHistory());
+  $("lhCopyGuide").addEventListener("click",async()=>{
+    try{await copyText(new URL("live-house-guide.html",location.href).href);message("lhStatus","Host guide link copied.");}
+    catch(error){message("lhStatus",error.message,true);}
   });
+  document.querySelectorAll("[data-view]").forEach(btn=>btn.addEventListener("click",()=>{
+    const view=btn.dataset.view;
+    if(["hosts","not_applied","pending","approved","restricted"].includes(view)){
+      $("lhHostFilter").value=view==="hosts"?"all":view;$("lhHostSearch").value="";renderHosts();
+      $("lhHostsPanel").scrollIntoView({behavior:"smooth"});return;
+    }
+    $("lhApplicationFilter").value=view;$("lhApplicationSearch").value="";$("lhPeriodFilter").value="all";renderApplications();
+    $("lhApplicationsPanel").scrollIntoView({behavior:"smooth"});
+  }));
+
 
   document.querySelectorAll("[data-close]").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -2238,7 +1721,7 @@
 
   $("lhApplyDialog").addEventListener("close", () => {
     releaseVideo();
-    state.selectedHost = null;
+    if (!$("lhArrangeDialog").open) state.selectedHost = null;
   });
 
   $("lhRefresh").addEventListener("click", () => {
@@ -2536,10 +2019,10 @@
           })
         );
 
-        if (host && host.is_active && host.video_path) {
+        if (host && canApply(host)) {
 
           actions.append(
-            button("Apply Again", () => {
+            button("New Eligibility Application", () => {
 
               $("lhHistoryDialog").close();
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Live House Management | FH EMPIRE</title>
+<title>Livehouse Management | FH EMPIRE</title>
 
 <style>
 :root {
@@ -425,6 +425,21 @@ video {
   color: #4ade80;
 }
 
+
+.stat:focus-visible, button:focus-visible, a:focus-visible {outline:2px solid #fff;outline-offset:3px}
+.pending {color:#fbbf24;background:#3b2b10}
+.approved {color:#4ade80;background:#13351e}
+.not_applied {color:#ddd;background:#303030}
+.revoked,.no_show {color:#fca5a5;background:#391818}
+.scheduled {color:#60a5fa;background:#142b48}
+.record-meta {display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.records {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.records .application {margin:0}
+.section-heading {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.section-heading h2 {margin:0}
+.stat strong {font-variant-numeric:tabular-nums}
+.host-card p,.application p {overflow-wrap:anywhere}
+@media(max-width:600px){ .actions button,.actions .nav {flex:1 1 auto} dialog {padding:15px} }
 </style>
 </head>
 
@@ -439,6 +454,7 @@ video {
     <a class="nav secondary" href="admin.html?section=poppo">
       &larr; Admin Portal
     </a>
+    <a class="nav secondary" href="live-house-guide.html" target="_blank" rel="noopener">Host Guide &amp; Rules</a>
     <button id="lhRefresh" class="secondary" disabled>
       Refresh Data
     </button>
@@ -453,39 +469,20 @@ video {
     Loading current Poppo week...
   </div>
 
-  <section class="stats">
-
-    <button class="stat" data-view="hosts">
-      <span>Registered Hosts</span>
-      <strong id="lhTotalHosts">0</strong>
-    </button>
-
-    <button class="stat" data-view="applied">
-      <span>Applied</span>
-      <strong id="lhApplied" style="color:#fbbf24">0</strong>
-    </button>
-
-    <button class="stat" data-view="arranged">
-      <span>Arranged</span>
-      <strong id="lhArranged" style="color:#60a5fa">0</strong>
-    </button>
-
-    <button class="stat" data-view="today">
-      <span>Today's Live Houses</span>
-      <strong id="lhToday" style="color:#c084fc">0</strong>
-    </button>
-
-    <button class="stat" data-view="completed">
-      <span>Completed</span>
-      <strong id="lhCompleted" style="color:#4ade80">0</strong>
-    </button>
-
-    <button class="stat" data-view="all">
-      <span>Application History</span>
-      <strong id="lhHistory">0</strong>
-    </button>
-
+  <section class="stats" aria-label="Dashboard">
+    <button class="stat" data-view="hosts"><span>Registered Hosts</span><strong id="lhTotalHosts">0</strong></button>
+    <button class="stat" data-view="not_applied"><span>Not Applied</span><strong id="lhNotApplied">0</strong></button>
+    <button class="stat" data-view="pending"><span>Eligibility Pending</span><strong id="lhApplied" style="color:#fbbf24">0</strong></button>
+    <button class="stat" data-view="approved"><span>Eligible Hosts</span><strong id="lhEligible" style="color:#4ade80">0</strong></button>
+    <button class="stat" data-view="scheduled"><span>Scheduled</span><strong id="lhArranged" style="color:#60a5fa">0</strong></button>
+    <button class="stat" data-view="today"><span>Today's Sessions</span><strong id="lhToday" style="color:#c084fc">0</strong></button>
+    <button class="stat" data-view="completed"><span>Completed Sessions</span><strong id="lhCompleted" style="color:#4ade80">0</strong></button>
+    <button class="stat" data-view="restricted"><span>Estimated Restrictions</span><strong id="lhRestricted" style="color:#fca5a5">0</strong></button>
   </section>
+  <div class="actions" style="margin:0 0 20px">
+    <button id="lhCopyGuide" class="secondary" type="button">Copy Host Guide Link</button>
+    <button id="lhOldHistory" class="secondary" type="button">Legacy Application History</button>
+  </div>
 
   <section class="panel">
 
@@ -509,8 +506,8 @@ video {
         </div>
 
         <div>
-          <label>Application Type</label>
-          <input id="lhHostType" value="Normal" required>
+          <label for="lhHostType">Program</label>
+          <select id="lhHostType"><option>Normal</option><option>Talent</option><option>Esports</option><option>Influencer</option><option>Event</option></select>
         </div>
 
         <div>
@@ -547,8 +544,8 @@ video {
 
       </div>
 
-      <fieldset class="lh-time-preference">
-        <legend>Time Preference (PKT)</legend>
+      <fieldset class="lh-time-preference" hidden>
+        <legend>Legacy Time Preference (PKT)</legend>
         <div class="lh-time-grid">
           <div class="lh-time-mode">
             <label for="lhRegisterTimePreference">Availability</label>
@@ -590,39 +587,42 @@ video {
     <h2>Saved Live House Hosts</h2>
 
     <div class="toolbar">
-      <input id="lhHostSearch"
-        placeholder="Search host name or Poppo ID">
+      <input id="lhHostSearch" placeholder="Search host name or Poppo ID">
+      <select id="lhHostFilter" aria-label="Eligibility status">
+        <option value="all">All hosts</option><option value="not_applied">Not applied</option>
+        <option value="pending">Pending</option><option value="approved">Approved</option>
+        <option value="rejected">Rejected</option><option value="revoked">Revoked</option>
+        <option value="restricted">Estimated restrictions</option>
+      </select>
     </div>
 
     <div id="lhHostList" class="host-list"></div>
 
   </section>
 
-  <section class="panel" id="lhApplicationsPanel">
-
-    <h2>Active Live House Applications</h2>
-
+  <section class="panel" id="lhEligibilityPanel">
+    <div class="section-heading"><h2>Eligibility Application History</h2><button id="lhEligibilityReset" class="secondary">Clear Filters</button></div>
     <div class="toolbar">
-
-      <input id="lhApplicationSearch"
-        placeholder="Search host name or ID">
-
-      <select id="lhApplicationFilter">
-  <option value="all">All Active Applications</option>
-  <option value="applied">Applied</option>
-  <option value="arranged">Arranged</option>
-  <option value="today">Today's Live Houses</option>
-</select>
-
-      <select id="lhPeriodFilter">
-        <option value="all">All Time</option>
-        <option value="week">Current Poppo Week</option>
+      <input id="lhEligibilitySearch" placeholder="Search host name or ID">
+      <select id="lhEligibilityFilter" aria-label="Eligibility record status">
+        <option value="all">All statuses</option><option value="pending">Pending</option><option value="approved">Approved</option>
+        <option value="rejected">Rejected</option><option value="revoked">Revoked</option><option value="not_applied">Not applied</option>
       </select>
-
     </div>
-
-    <div id="lhApplicationList"></div>
-
+    <div id="lhEligibilityList" class="records"></div>
+  </section>
+  <section class="panel" id="lhApplicationsPanel">
+    <div class="section-heading"><h2>Livehouse Schedule &amp; History</h2><button id="lhScheduleReset" class="secondary">Clear Filters</button></div>
+    <p class="muted">Record only sessions confirmed in the host's Poppo app. This website does not book, change or cancel sessions on Poppo.</p>
+    <div class="toolbar">
+      <input id="lhApplicationSearch" placeholder="Search host name or ID">
+      <select id="lhApplicationFilter" aria-label="Session status">
+        <option value="all">All sessions</option><option value="scheduled">Scheduled</option><option value="today">Today's sessions</option>
+        <option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="no_show">No-show / penalty</option>
+      </select>
+      <select id="lhPeriodFilter" aria-label="Session period"><option value="all">All time</option><option value="week">Estimated current Poppo week</option></select>
+    </div>
+    <div id="lhApplicationList" class="records"></div>
   </section>
 
 </main>
@@ -633,7 +633,7 @@ video {
 <dialog id="lhApplyDialog">
 
   <div class="dialog-head">
-    <h2>Live House Application</h2>
+    <h2>Livehouse Eligibility Application</h2>
     <button type="button" class="secondary"
       data-close="lhApplyDialog">Close</button>
   </div>
@@ -645,56 +645,11 @@ video {
       preload="metadata"></video>
   </div>
 
-  <div class="field">
-    <label>Application Type</label>
-    <input id="lhApplyType" value="Normal">
+  <div class="grid">
+    <div class="field"><label for="lhApplyType">Program</label><select id="lhApplyType"><option>Normal</option><option>Talent</option><option>Esports</option><option>Influencer</option><option>Event</option></select></div>
+    <div class="field"><label for="lhApplyKind">Livehouse Type</label><select id="lhApplyKind"><option>Live</option><option>Party</option></select></div>
   </div>
-
-  <div class="field">
-    <label>Date Preference</label>
-    <select id="lhDatePreference">
-      <option value="this_week">
-        Any available date this week
-      </option>
-      <option value="any_date">
-        Any available date
-      </option>
-      <option value="preferred_date">
-        Preferred date only
-      </option>
-      <option value="preferred_or_any">
-        Preferred date or any available date
-      </option>
-    </select>
-  </div>
-
-  <div class="field" id="lhPreferredDateField" hidden>
-    <label>Preferred Date</label>
-    <input type="date" id="lhPreferredDate">
-  </div>
-
-  <fieldset class="lh-time-preference">
-    <legend>Time Preference (PKT)</legend>
-    <div class="lh-time-grid">
-      <div class="lh-time-mode">
-        <label for="lhTimePreference">Availability</label>
-        <select id="lhTimePreference">
-          <option value="any_time">Any available time</option>
-          <option value="preferred_time" selected>Preferred time only</option>
-          <option value="preferred_or_any">Preferred time or any available time</option>
-          <option value="time_range">Any time between selected hours</option>
-        </select>
-      </div>
-      <div id="lhPreferredTimeField">
-        <label id="lhPreferredTimeLabel" for="lhPreferredTime">Preferred Time</label>
-        <input type="time" id="lhPreferredTime" value="21:00">
-      </div>
-      <div id="lhPreferredTimeEndField" hidden>
-        <label for="lhPreferredTimeEnd">To</label>
-        <input type="time" id="lhPreferredTimeEnd" value="23:00" disabled>
-      </div>
-    </div>
-  </fieldset>
+  <div class="notice">One-time eligibility only. Send the saved Poppo stream video with this caption to the official group. FH EMPIRE may submit on behalf of a consenting host, as confirmed by admin. A host books her own session in the Poppo app after approval.</div>
 
   <div class="field">
     <label>Application Preview</label>
@@ -717,14 +672,14 @@ video {
     </button>
 
     <button id="lhConfirmApplied" class="full">
-      Confirm Application Submitted
+      Mark Eligibility Submitted
     </button>
 
   </div>
 
+  <div class="actions"><button id="lhRecordApproved" type="button" class="secondary">Record Existing Poppo Approval</button></div>
   <div class="notice">
-    Confirm only after submitting the application
-    to the official Live House group.
+    Confirm only after the video and caption have actually been submitted to the official group.
   </div>
 
   <div id="lhApplyStatus" class="muted"></div>
@@ -732,53 +687,43 @@ video {
 </dialog>
 
 
-<!-- ARRANGE LIVE HOUSE -->
-
+<!-- RECORD A POPPO BOOKING -->
 <dialog id="lhArrangeDialog">
-
-  <div class="dialog-head">
-    <h2>Arrange Live House</h2>
-    <button class="secondary"
-      data-close="lhArrangeDialog">Close</button>
-  </div>
-
+  <div class="dialog-head"><h2>Record In-App Booking</h2><button type="button" class="secondary" data-close="lhArrangeDialog">Close</button></div>
   <div id="lhArrangeHost"></div>
-
   <form id="lhArrangeForm">
-
-    <div class="field">
-      <label>Confirmed Date (PKT)</label>
-      <input type="date" id="lhConfirmedDate" required>
+    <p class="muted">Enter actual details shown in the host's Poppo Livehouse Schedule. Booking and cancellation happen in Poppo only.</p>
+    <div class="grid">
+      <div class="field"><label for="lhBookingType">Livehouse Type</label><select id="lhBookingType"><option>Live</option><option>Party</option></select></div>
+      <div class="field"><label for="lhBookingDuration">Duration</label><select id="lhBookingDuration"><option value="60">60 minutes</option><option value="120">120 minutes</option></select></div>
+      <div class="field"><label for="lhConfirmedDate">Scheduled Date (PKT)</label><input type="date" id="lhConfirmedDate" required></div>
+      <div class="field"><label for="lhConfirmedTime">Start Time (PKT)</label><input type="time" id="lhConfirmedTime" required></div>
+      <div class="field"><label for="lhBookedDate">Actual Booking Date (PKT)</label><input type="date" id="lhBookedDate" required></div>
+      <div class="field"><label for="lhBookedTime">Actual Booking Time (PKT)</label><input type="time" id="lhBookedTime" required></div>
     </div>
-
-    <div class="field">
-      <label>Confirmed Start Time (PKT)</label>
-      <input type="time" id="lhConfirmedTime" required>
-    </div>
-
-    <div class="field">
-      <label>Confirmed End Time (Optional)</label>
-      <input type="time" id="lhConfirmedEnd">
-    </div>
-
-    <div class="field">
-      <label>Admin Remarks</label>
-      <textarea id="lhArrangeRemarks" rows="3"
-        placeholder="Optional remarks"></textarea>
-    </div>
-
-    <div id="lhQuotaNotice" class="notice"></div>
-
-    <button type="submit" id="lhConfirmArranged" class="full">
-      Confirm & Move to Arranged
-    </button>
-
+    <div id="lhQuotaNotice" class="notice" aria-live="polite"></div>
+    <div class="field"><label for="lhArrangeRemarks">Remarks (optional)</label><textarea id="lhArrangeRemarks" rows="2"></textarea></div>
+    <button type="submit" id="lhConfirmArranged" class="full">Save Confirmed Booking</button>
   </form>
-
-  <div id="lhArrangeStatus" class="muted"></div>
-
+  <div id="lhArrangeStatus" class="muted" aria-live="polite"></div>
 </dialog>
 
+<dialog id="lhOutcomeDialog">
+  <div class="dialog-head"><h2>Record Session Outcome</h2><button class="secondary" type="button" data-close="lhOutcomeDialog">Close</button></div>
+  <div id="lhOutcomeHost"></div>
+  <form id="lhOutcomeForm">
+    <div class="field"><label for="lhOutcome">Outcome confirmed in Poppo</label><select id="lhOutcome"><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="no_show">No-show</option></select></div>
+    <div class="field" id="lhCancelSourceField" hidden><label for="lhCancelSource">Cancellation source</label><select id="lhCancelSource"><option value="host">Host</option><option value="poppo">Poppo</option><option value="account_ban">Account ban</option></select></div>
+    <div class="grid">
+      <div class="field"><label for="lhOutcomeDate">Actual Date (PKT)</label><input id="lhOutcomeDate" type="date" required></div>
+      <div class="field"><label for="lhOutcomeTime">Actual Time (PKT)</label><input id="lhOutcomeTime" type="time" required></div>
+    </div>
+    <div class="field"><label for="lhOutcomeReason">Reason / remarks (optional)</label><textarea id="lhOutcomeReason" rows="2"></textarea></div>
+    <div id="lhOutcomePreview" class="notice" aria-live="polite"></div>
+    <button type="submit" id="lhSaveOutcome" class="full">Save Outcome</button>
+  </form>
+  <div id="lhOutcomeStatus" class="muted" aria-live="polite"></div>
+</dialog>
 
 <!-- EDIT HOST -->
 
@@ -803,12 +748,12 @@ video {
     </div>
 
     <div class="field">
-      <label>Application Type</label>
-      <input id="lhEditType" required>
+      <label for="lhEditType">Program</label>
+      <select id="lhEditType"><option>Normal</option><option>Talent</option><option>Esports</option><option>Influencer</option><option>Event</option></select>
     </div>
 
-    <fieldset class="lh-time-preference">
-      <legend>Time Preference (PKT)</legend>
+    <fieldset class="lh-time-preference" hidden>
+      <legend>Legacy Time Preference (PKT)</legend>
       <div class="lh-time-grid">
         <div class="lh-time-mode">
           <label for="lhEditTimePreference">Availability</label>
@@ -859,7 +804,7 @@ video {
 
   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
     <h2 style="color:#d4af37;margin:0;">
-      Application History
+      Legacy Application History
     </h2>
     <button type="button" id="lhHistoryClose" class="secondary">
       Close
@@ -1125,8 +1070,7 @@ video {
 <script src="sending-supabase.js?v=20261214075724"></script>
 <script src="live-house-video-editor.js?v=20261216-whatsapp"></script>
 <script src="poppo-profile.js?v=20261218-1"></script>
-<script src="live-house-management.js?v=20261218-1"></script>
+<script src="live-house-management.js?v=20261231-eligibility-v1"></script>
 
-<script src="live-house-time-picker.js?v=1"></script>
 </body>
 </html>
