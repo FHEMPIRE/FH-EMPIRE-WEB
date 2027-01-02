@@ -1275,87 +1275,198 @@ function openHostPayablePopup(host) {
 
   // SINGLE MONTHLY CALCULATION SOURCE
 
+  // FH HH CLOSING MONTH V1
+
+  function fhSettlementMonth(s) {
+    return String(
+      s.host_type === "halfhalf"
+        ? s.period_end || ""
+        : s.period_start || ""
+    ).slice(0, 7);
+  }
+
   function fhGetMonthlyStatement() {
+
     const selectedMonth = monthSelect.value;
 
-    const settlements = (settlementData.settlements || [])
+    const all = (settlementData.settlements || [])
       .filter(s =>
         String(s.host_poppo_id) === hostId &&
-        s.status === "confirmed" &&
-        String(s.period_start || "").slice(0, 7)
-          === selectedMonth
+        s.status === "confirmed"
       );
 
-    const settlementIds = new Set(
-      settlements.map(s => String(s.id))
+    const allPayments = settlementData.payments || [];
+
+    const current = all.filter(s =>
+      fhSettlementMonth(s) === selectedMonth
     );
 
-    // Payment belongs to settlement month,
-    // regardless of actual payment date.
+    const previous = all.filter(s =>
+      s.host_type === "halfhalf" &&
+      fhSettlementMonth(s) &&
+      fhSettlementMonth(s) < selectedMonth
+    );
 
-    const payments = (settlementData.payments || [])
-      .filter(p =>
-        settlementIds.has(String(p.settlement_id))
-      )
-      .sort((a, b) =>
-        String(a.payment_date || "").localeCompare(
-          String(b.payment_date || "")
-        )
+    const rows = [];
+    const payments = [];
+
+    function addSettlement(s, carryForward) {
+
+      const history = allPayments.filter(p =>
+        String(p.settlement_id) === String(s.id)
       );
+
+      const originalPayable =
+        round(s.final_payable_pkr);
+
+      const allPaid =
+        round(sum(history, "amount_pkr"));
+
+      const actualRemaining =
+        round(originalPayable - allPaid);
+
+      const includedPayments = carryForward
+        ? history.filter(p =>
+            String(p.closing_month || "")
+              .slice(0, 7) === selectedMonth
+          )
+        : history;
+
+      const paid = round(
+        sum(includedPayments, "amount_pkr")
+      );
+
+      if (
+        carryForward &&
+        actualRemaining <= 0 &&
+        paid <= 0
+      ) return;
+
+      const payable = carryForward
+        ? round(Math.max(0, actualRemaining) + paid)
+        : originalPayable;
+
+      rows.push({
+        source: carryForward ? {
+          ...s,
+          final_payable_pkr: payable,
+          gross_payable_pkr: payable,
+          deduction_pkr: 0,
+          isCarryForward: true
+        } : s,
+
+        period_start: s.period_start,
+        period_end: s.period_end,
+        carryForward,
+        payable,
+        paid,
+        remaining: round(payable - paid)
+      });
+
+      payments.push(...includedPayments);
+    }
+
+    current.forEach(s => addSettlement(s, false));
+    previous.forEach(s => addSettlement(s, true));
+
+    rows.sort((a, b) =>
+      String(a.period_start).localeCompare(
+        String(b.period_start)
+      )
+    );
+
+    payments.sort((a, b) =>
+      String(a.payment_date || "").localeCompare(
+        String(b.payment_date || "")
+      )
+    );
+
+    const settlements = rows.map(r => r.source);
 
     const gifts = (externalGiftRecords || [])
       .filter(g => {
+
         if (String(g.host_poppo_id) !== hostId) {
           return false;
         }
 
-        const date = String(g.gift_date || "").slice(0, 10);
+        const date = String(g.gift_date || "")
+          .slice(0, 10);
 
-        return settlements.some(s =>
-          date >= String(s.period_start || "").slice(0, 10) &&
-          date <= String(s.period_end || "").slice(0, 10)
+        return current.some(s =>
+          date >= String(s.period_start || "") &&
+          date <= String(s.period_end || "")
         );
-      })
-      .sort((a, b) =>
-        String(a.gift_date || "").localeCompare(
-          String(b.gift_date || "")
-        )
-      );
+      });
 
     const totalPayable = round(
-  settlements.reduce(
-    (total, s) => total + round(s.final_payable_pkr),
-    0
-  )
-);
+      rows.reduce((t, r) => t + r.payable, 0)
+    );
 
-    const totalPaid = sum(payments, "amount_pkr");
+    const totalPaid = round(
+      sum(payments, "amount_pkr")
+    );
 
     const remaining = round(totalPayable - totalPaid);
+
+    const previousPayable = round(
+      rows.filter(r => r.carryForward)
+        .reduce((t, r) => t + r.payable, 0)
+    );
+
+    const previousPaid = round(
+      rows.filter(r => r.carryForward)
+        .reduce((t, r) => t + r.paid, 0)
+    );
+
+    const currentPayable = round(
+      rows.filter(r => !r.carryForward)
+        .reduce((t, r) => t + r.payable, 0)
+    );
 
     const salary =
       settlements.length && rawType === "salarybase"
         ? 5000
         : 0;
 
-    const hostDeduction = sum(
-      settlements, "deduction_pkr"
-    );
+    const hostDeduction =
+      sum(settlements, "deduction_pkr");
 
-    const externalGifts = sum(gifts, "payable_pkr");
+    const externalGifts =
+      sum(gifts, "payable_pkr");
 
-    // Preserve confirmed payable without inventing
-    // external gift amounts.
+    const grossPayable =
+      round(totalPayable + hostDeduction);
 
-    const grossPayable = round(
-      totalPayable + hostDeduction
+    const isHalfHalf =
+      rawType === "halfhalf" ||
+      rows.some(r => r.source.host_type === "halfhalf");
+
+    const missingClosingMonth =
+      isHalfHalf &&
+      allPayments.some(p =>
+        all.some(s => String(s.id) === String(p.settlement_id)) &&
+        !Object.prototype.hasOwnProperty.call(p, "closing_month")
+      );
+
+    const hasOverpaid = [...current, ...previous].some(s =>
+      round(s.final_payable_pkr) <
+      round(sum(
+        allPayments.filter(p =>
+          String(p.settlement_id) === String(s.id)
+        ),
+        "amount_pkr"
+      ))
     );
 
     let status = "NO CONFIRMED SETTLEMENT";
 
     if (settlements.length) {
+
       status =
-        remaining < 0 ? "OVERPAID" :
+        hasOverpaid || remaining < 0 ? "OVERPAID" :
+        remaining === 0 && totalPayable === 0 && isHalfHalf
+          ? "CLEAR" :
         remaining === 0 ? "FULLY PAID" :
         totalPaid > 0 ? "PARTIALLY PAID" :
         "UNPAID";
@@ -1367,17 +1478,29 @@ function openHostPayablePopup(host) {
       hostType: typeLabel,
       month: selectedMonth,
       monthLabel: monthLabel(selectedMonth),
+
       salary,
       grossPayable,
       hostDeduction,
       externalGifts,
+
+      previousPayable,
+      previousPaid,
+      currentPayable,
+
       totalPayable,
       totalPaid,
       remaining,
       status,
+
+      isHalfHalf,
+      hasOverpaid,
+      missingClosingMonth,
+      weeklyBreakdown: rows,
       settlements,
       payments,
       gifts,
+
       logo: "images/logo.png"
     };
   }
@@ -1393,7 +1516,7 @@ function openHostPayablePopup(host) {
       String(s.host_poppo_id) === hostId &&
       s.status === "confirmed"
     )
-    .map(s => String(s.period_start || "").slice(0, 7))
+    .map(s => fhSettlementMonth(s))
     .filter(m => /^\d{4}-(0[1-9]|1[0-2])$/.test(m))
     .sort();
 
@@ -1807,6 +1930,18 @@ if (
       settlementData = await fhLoadHostSettlementData();
 
       const d = fhGetMonthlyStatement();
+      if (d.isHalfHalf && d.missingClosingMonth) {
+        throw new Error(
+          "Payment loader must include closing_month."
+        );
+      }
+
+      if (d.hasOverpaid) {
+        throw new Error(
+          "An existing overpaid settlement requires review."
+        );
+      }
+
 
       if (
         d.month !== selectedMonth ||
@@ -1960,6 +2095,83 @@ if (
     const d = fhGetMonthlyStatement();
 
     if (!d.settlements.length) return null;
+
+    if (d.isHalfHalf) {
+
+      if (d.missingClosingMonth) {
+        alert("Payment loader must include closing_month.");
+        return null;
+      }
+
+      const lines = [
+        "👑 *FH EMPIRE AGENCY*",
+        "🧾 *MONTHLY HOST SETTLEMENT*",
+        "━━━━━━━━━━━━━━━━",
+        `👤 Host: ${d.hostName}`,
+        `🆔 Poppo ID: ${d.poppoId}`,
+        `📂 Category: ${d.hostType}`,
+        `📅 Month: ${d.monthLabel}`,
+        "",
+        "📋 *WEEKLY SETTLEMENT DETAILS*"
+      ];
+
+      d.weeklyBreakdown.forEach(r => {
+
+        const label = r.carryForward
+          ? " (Carry Forward)"
+          : "";
+
+        const status =
+          r.remaining < 0 ? "OVERPAID" :
+          r.payable === 0 ? "CLEAR" :
+          r.remaining === 0 ? "PAID" :
+          r.paid > 0 ? "PARTIAL" :
+          "UNPAID";
+
+        lines.push(
+          "",
+          `▪️ *${r.period_start} – ${r.period_end}${label}*`,
+          `Payable: ${rs(r.payable)}`,
+          `Paid: ${rs(r.paid)}`,
+          `Remaining: ${rs(r.remaining)}`,
+          `Status: ${status}`
+        );
+      });
+
+      lines.push(
+        "",
+        "━━━━━━━━━━━━━━━━",
+        `📌 Previous Carry Forward: ${rs(d.previousPayable)}`,
+        `💼 Current Month Payable: ${rs(d.currentPayable)}`,
+        "",
+        `💰 *Total Payable: ${rs(d.totalPayable)}*`,
+        `💳 Amount Paid: ${rs(d.totalPaid)}`,
+        `⏳ Remaining: ${rs(d.remaining)}`,
+        "",
+        `📌 *STATUS: ${d.status}*`
+      );
+
+      if (d.payments.length) {
+
+        lines.push("", "💳 *PAYMENT HISTORY*");
+
+        d.payments.forEach(p => {
+          lines.push(
+            `${String(p.payment_date).slice(0, 10)} | ${rs(p.amount_pkr)}`
+          );
+        });
+      }
+
+      lines.push(
+        "",
+        "━━━━━━━━━━━━━━━━",
+        "🏢 *FH EMPIRE*",
+        "🌐 fhempire.com"
+      );
+
+      return lines.join("\n");
+    }
+
 
     const lines = [
       "👑 *FH EMPIRE AGENCY*",
@@ -3048,15 +3260,13 @@ function calculateSettlementRewards(hostId, from, to) {
     const rolling = dashboardRollingReceiving(hostId, date);
     const level = dashboardRewardLevel(rolling);
 
-    if (!level) continue;
-
-    const expected = Number(level.daily || 0);
-
     const adjustment = allRewardRecords.find(r =>
       String(r.hostId) === String(hostId) &&
       String(r.date || "").slice(0, 10) === date
     );
 
+    if (!level && !adjustment) continue;
+    const expected = adjustment ? Number(adjustment.expected || 0) : Number(level.daily || 0);
     const actual = adjustment
       ? Number(adjustment.received || 0)
       : expected;
@@ -4015,7 +4225,7 @@ function calculateDashboardRewards(allTime = false) {
         const level = dashboardRewardLevel(rolling);
 
         // Reward level active ho tabhi count.
-        if (!level) continue;
+        if (!level && !allRewardRecords.some(r=>String(r.hostId)===hostId && String(r.date).slice(0,10)===date)) continue;
 
         hostDates.set(`${hostId}|${date}`, {
           hostId,
@@ -4035,13 +4245,12 @@ const hostRewards = [];
   let halfHalfReward = 0;
 
   hostDates.forEach(item => {
-    const dailyExpected = Number(item.level.daily || 0);
-
     const adjustment = allRewardRecords.find(r =>
       String(r.hostId) === item.hostId &&
       String(r.date).slice(0, 10) === item.date
     );
 
+    const dailyExpected = adjustment ? Number(adjustment.expected || 0) : Number(item.level.daily || 0);
     const actual = adjustment
       ? Number(adjustment.received || 0)
       : dailyExpected;
